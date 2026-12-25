@@ -26,6 +26,8 @@
 # the box scores, hiding one of them never makes the day fit (27 cases), so a
 # mistake is unlikely, but it can't be ruled out. Later seasons hardly ever double
 # games, so there three rows always stay.
+# The NCAA's own win-loss records (ncaa_team_info.RDS) count a few of the dropped
+# rows, repeats included, so they are no proof of a third game.
 # Days with more rows stay and are not listed, and so do days on which the teams
 # swap sides, unless one side alone fits the above.
 # doubleheaders.csv lists every day with three or four rows, and the two-row days
@@ -122,14 +124,16 @@ repair_board <- function(board, runs, allowed, known, outs = NULL) {
 }
 
 main_doubleheaders <- function(out, data = "data") {
-  if (normalizePath(out, mustWork = FALSE) == normalizePath(data)) stop("The output folder can't be data/")
+  parent <- out # the folder itself, or the nearest one that exists
+  while (!dir.exists(parent)) parent <- dirname(parent)
+  if (startsWith(paste0(normalizePath(parent, "/"), "/"), paste0(normalizePath(data, "/"), "/"))) stop("The output folder can't be data/ or inside it")
   if (length(list.files(out))) stop("The output folder must be empty")
   dir.create(out, showWarnings = FALSE, recursive = TRUE)
   read <- function(name) readRDS(file.path(data, name))
   boards <- list.files(data, "^ncaa_scoreboard_(D[23]_)?\\d{4}\\.RDS$")
   seasons <- sub(".*_(\\d{4})\\.RDS", "\\1", boards)
   known <- unique(unlist(lapply(list.files(data, "^[dD][123]_.*(box_scores|pbp)_\\d{4}\\.RDS$"), function(f) as.character(unique(read(f)$game_id)))))
-  settled <- sides <- list()
+  built <- settled <- sides <- list()
   for (season in unique(seasons)) {
     hitting <- lapply(list.files(data, sprintf("^[dD][123]_hitting_box_scores_%s\\.RDS$", season)), read)
     if (!length(hitting)) next
@@ -142,9 +146,11 @@ main_doubleheaders <- function(out, data = "data") {
       if (!is.null(outs)) sides[[name]] <- cbind(file = name, fixed$sides)
       n <- c(sum(fixed$settled$action == "drop"), sum(fixed$settled$action == "correct"), sum(fixed$sides$action == "turn"))
       message(name, ": ", n[1], " rows dropped, ", n[2], " scores corrected, ", n[3], " games turned round")
-      if (sum(n)) saveRDS(fixed$board, file.path(out, name))
+      if (sum(n)) built[[name]] <- fixed$board
     }
   }
+  # Written at the end, so a run that stops leaves no half of the files
+  for (name in names(built)) saveRDS(built[[name]], file.path(out, name))
   fwrite(rbindlist(settled), file.path(out, "doubleheaders.csv"))
   if (length(sides)) fwrite(rbindlist(sides), file.path(out, "sides_2018.csv"))
 }

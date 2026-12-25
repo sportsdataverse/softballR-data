@@ -125,6 +125,7 @@ stopifnot(identical(sort(list.files(out)), c("doubleheaders.csv", "ncaa_scoreboa
           nrow(fread(file.path(out, "doubleheaders.csv"))) == nrow(settled),
           identical(before, tools::md5sum(list.files(data, full.names = TRUE))),
           inherits(try(main_doubleheaders(data, data), silent = TRUE), "try-error"),
+          grepl("inside it", try(main_doubleheaders(file.path(data, "new", "er"), data), silent = TRUE)), !dir.exists(file.path(data, "new")),
           inherits(try(main_doubleheaders(out, data), silent = TRUE), "try-error")) # an old build is not mixed with a new one
 
 # 2018: sides and doubleheaders depend on each other. The day lists one game the
@@ -148,5 +149,10 @@ suppressMessages(main_doubleheaders(out, data))
 stopifnot(identical(sort(list.files(out)), c("doubleheaders.csv", "ncaa_scoreboard_2018.RDS", "sides_2018.csv")),
           identical(readRDS(file.path(out, "ncaa_scoreboard_2018.RDS")), both$board),
           nrow(fread(file.path(out, "sides_2018.csv"))) == nrow(b18))
+
+# A run that stops leaves no scoreboard behind
+writeLines("not a scoreboard", file.path(data, "ncaa_scoreboard_2019.RDS")); saveRDS(x18, file.path(data, "d1_hitting_box_scores_2019.RDS"))
+half <- file.path(tempdir(), "half")
+stopifnot(inherits(try(suppressWarnings(suppressMessages(main_doubleheaders(half, data))), silent = TRUE), "try-error"), !length(list.files(half)))
 
 cat("all checks passed\n")

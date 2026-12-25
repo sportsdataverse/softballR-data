@@ -86,9 +86,11 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   than the box score, which lists the visiting team first; so do some games of
   2025. ESPN sides with the box score in nearly all of the D1 games of 2015 to
   2017 it covers. Not repaired.
-- One game listed twice, under two ids: Saint Louis and La Salle on April 2, 2016
-  (375383 and 375434), besides the pairs in `second_copies` in
-  `repair_ncaa_files.R`. Both rows stay on the scoreboard.
+- Besides the pairs in `second_copies` in `repair_ncaa_files.R`, at least five
+  pairs of ids have the same teams, day, score and nearly the same player lines:
+  375383/375434 (2016), 117804/117737 and 129726/129744 (D3 2018), 1723479/1723575
+  (2019) and 2435544/2434410 (2023). Each is one game listed twice, or two games
+  with one box score copied; nothing here says which, so both rows stay.
 
 ## Tests
 
