@@ -38,9 +38,10 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   functions read them via raw GitHub blob URLs
   (`github.com/sportsdataverse/softballR-data/.../data/<file>.RDS?raw=true`).
   Use only the `sportsdataverse` path; the old `tmking2002` one redirects.
-- **Refresh is incremental:** scripts pull the existing `.RDS` from GitHub, find
-  the most-recent game already present, scrape only newer games, `rbind`, and
-  re-`saveRDS`.
+- **Refresh:** the play-by-play script adds the games its published file lacks,
+  from two weeks before that file's last game on. The scoreboard script reads
+  the whole season again and keeps the published file if it finds fewer games.
+  The box score script pulls the published `.RDS` from GitHub and adds newer games.
 - Committing data to git is the intended SportsDataverse pattern — do not warn
   about repo size.
 
@@ -58,6 +59,9 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   some games the last score is below the scoreboard's. The files can't show
   where those runs belong; `changes.csv` from the repair lists the games.
 - A team from outside the NCAA has no id or logo on the scoreboard (`NA`).
+- Some scoreboard rows, most of them from 2018 and 2019 in D2 and D3, still have
+  no home team or the next game's, because no box score or play-by-play names
+  the teams. `changes.csv` lists them as "left as is".
 
 ## Tests
 

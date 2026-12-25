@@ -25,9 +25,33 @@ box_runs <- function(box) {
 play_runs <- function(pbp) {
   as.data.table(pbp)[, {
     first <- top_bottom[1] == "top"
-    .(teams = 2L, t1 = if (first) team[1] else opponent[1], t2 = if (first) opponent[1] else team[1],
-      r1 = as.numeric(away_team_runs[.N]), r2 = as.numeric(home_team_runs[.N]))
+    a <- as.numeric(away_team_runs)
+    h <- as.numeric(home_team_runs)
+    if (!counts_plays(a + h)) .(
+      teams = 2L, t1 = if (first) team[1] else opponent[1], t2 = if (first) opponent[1] else team[1], r1 = a[.N], r2 = h[.N])
   }, by = game_id]
+}
+
+# Some pages show a score that goes up on most plays: it counts plays, not runs
+counts_plays <- function(score) length(score) >= 20 && sum(diff(score) > 0, na.rm = TRUE) > length(score) / 2
+
+# Schools that the box scores or the play-by-play spell one way and a scoreboard another
+spellings <- c("CSUSB" = "Cal St. San B'dino", "VTSU Castleton" = "Castleton", "VTSU Lyndon" = "NVU-Lyndon",
+               "VTSU-Johnson" = "NVU-Johnson", "FDU" = "Fairleigh Dickinson", "SUNY Cortland" = "Cortland",
+               "Tex. Permian Basin" = "UT Permian Basin", "Gust. Adolphus" = "Gustavus Adolphus",
+               "Alabama Huntsville" = "UAH")
+spellings <- c(spellings, setNames(names(spellings), spellings))
+
+# A team's name as its scoreboard row spells it, or else the rest of the scoreboard.
+# Names can end in a space or in "<i> - Exhibition contest for this institution</i>".
+as_on_board <- function(team, away, home) {
+  key <- function(x) stri_trim_both(stri_replace_all_regex(stri_replace_first_regex(x, "<i>.*$", ""), "[\\s\\u00a0]+", " "))
+  name <- key(team)
+  other <- unname(spellings[name])
+  board <- unique(c(away, home))
+  on_row <- function(x) fcase(x == key(away), away, x == key(home), home)
+  on_board <- function(x) board[match(x, key(board), incomparables = NA)]
+  fcoalesce(on_row(name), on_row(other), on_board(name), on_board(other), name)
 }
 
 # ---- Scoreboards ----
@@ -38,32 +62,32 @@ play_runs <- function(pbp) {
 # score, or else the play-by-play, shows who belongs where: both name both teams.
 repair_scoreboard <- function(board, box, pbp = NULL) {
   runs <- box_runs(box)
-  if (!is.null(pbp)) runs <- unique(rbind(runs, play_runs(pbp)), by = "game_id")
+  if (!is.null(pbp)) runs <- unique(rbind(runs, play_runs(pbp), fill = TRUE), by = "game_id")
   old <- as.data.table(board)
   x <- copy(old)[, `:=`(away_team = decode(away_team), home_team = decode(home_team), game_id = as.character(game_id))]
   x <- runs[x, on = "game_id"]
+  x[, `:=`(t1 = as_on_board(t1, away_team, home_team), t2 = as_on_board(t2, away_team, home_team))]
   x[, `:=`(ra = as.numeric(away_team_runs), rh = as.numeric(home_team_runs))]
 
   # A series header on the page put its own logos in front of the two teams'
   header <- stri_detect_fixed(x$away_team_logo, "<") %in% TRUE
   ok <- x[, (away_team == t1 & home_team == t2) | (away_team == t2 & home_team == t1)] %in% TRUE
-  # A home name found nowhere else is another spelling, not a wrong team
-  spelling <- !is.na(x$home_team) & !(x$home_team %in% c(x$t1, x$t2))
-  bad <- !ok & !is.na(x$t1) & (header | (x[, away_team == t1 | away_team == t2] %in% TRUE & !spelling))
-
   # Which team has the away runs? Exact runs first, then the same winner.
   agree <- function(a, b) a == b | is.na(a) | is.na(b)
   straight <- x[, agree(ra, r1) & agree(rh, r2)]
   crossed <- x[, agree(ra, r2) & agree(rh, r1)]
-  first <- x[, fcase(straight & !crossed, 1L, crossed & !straight, 2L,
-                     (ra - rh) * (r1 - r2) > 0, 1L, (ra - rh) * (r1 - r2) < 0, 2L)]
+  exact <- fcase(straight & !crossed, 1L, crossed & !straight, 2L)
+  first <- x[, fcoalesce(exact, fcase((ra - rh) * (r1 - r2) > 0, 1L, (ra - rh) * (r1 - r2) < 0, 2L))]
+
+  bad <- !ok & !is.na(x$t1) & (header | x[, away_team == t1 | away_team == t2] %in% TRUE)
   fix <- which(bad & !is.na(first))
 
-  # Id and logo of each name, from the rows that were right
+  # Id and logo of each name. They moved together with the name, so any row will
+  # do but one with a series header, where they belong to another team.
   known <- unique(rbind(x[ok & !header, .(name = away_team, id = away_team_id, logo = away_team_logo)],
-                        x[ok & !header, .(name = home_team, id = home_team_id, logo = home_team_logo)])[!is.na(id)], by = "name")
-  own <- unique(x[bad & !header & !is.na(away_team_id), .(name = away_team, id = away_team_id, logo = away_team_logo)], by = "name")
-  known <- rbind(known, own[!name %in% known$name])
+                        x[ok & !header, .(name = home_team, id = home_team_id, logo = home_team_logo)],
+                        x[!header, .(name = away_team, id = away_team_id, logo = away_team_logo)],
+                        x[!header, .(name = home_team, id = home_team_id, logo = home_team_logo)])[!is.na(id) & !is.na(name)], by = "name")
 
   is1 <- first[fix] == 1L
   away <- fifelse(is1, x$t1[fix], x$t2[fix])
@@ -72,9 +96,18 @@ repair_scoreboard <- function(board, box, pbp = NULL) {
               away_team_id = known$id[match(away, known$name)], home_team_id = known$id[match(home, known$name)],
               away_team_logo = known$logo[match(away, known$name)], home_team_logo = known$logo[match(home, known$name)])]
 
-  # Home runs of games too long for the old scraper, if the away runs agree
-  x[is.na(rh), rh := fcase(away_team == t1 & home_team == t2 & ra == r1, r2,
-                           away_team == t2 & home_team == t1 & ra == r2, r1)]
+  # An id or logo the old scraper missed, for a name that has one elsewhere
+  no_id <- which((is.na(x$away_team_id) & x$away_team %in% known$name) | (is.na(x$home_team_id) & x$home_team %in% known$name))
+  x[no_id, `:=`(away_team_id = fcoalesce(away_team_id, known$id[match(away_team, known$name)]),
+                home_team_id = fcoalesce(home_team_id, known$id[match(home_team, known$name)]),
+                away_team_logo = fcoalesce(away_team_logo, known$logo[match(away_team, known$name)]),
+                home_team_logo = fcoalesce(home_team_logo, known$logo[match(home_team, known$name)]))]
+
+  # Home runs of games too long for the old scraper, if the away runs agree. A tie
+  # is left alone: almost no game ends in one, so the box score lacks a run.
+  x[, from_box := fcase(away_team == t1 & home_team == t2 & ra == r1, r2,
+                        away_team == t2 & home_team == t1 & ra == r2, r1)]
+  x[is.na(rh) & from_box != ra, rh := from_box]
 
   # What is left of a series header in the logo columns
   x[, `:=`(away_team_logo = stri_replace_first_regex(away_team_logo, " .*$", ""),
@@ -86,22 +119,31 @@ repair_scoreboard <- function(board, box, pbp = NULL) {
   new[filled, home_team_runs := as(x$rh[filled], class(old$home_team_runs))]
 
   same <- function(a, b) (a == b | (is.na(a) & is.na(b))) %in% TRUE
+  # Wrong or doubtful rows that no other file can settle
+  unknown <- is.na(x$home_team) | same(x$away_team, x$home_team)
+  next_game <- is.na(x$t1) & same(x$home_team, shift(x$away_team, -1L)) & !is.na(x$home_team)
+
   fault <- fcase(seq_len(nrow(x)) %in% fix, "scoreboard: team names",
+                 !same(old$away_team_id, new$away_team_id) | !same(old$home_team_id, new$home_team_id), "scoreboard: id missing",
                  !same(old$away_team, new$away_team) | !same(old$home_team, new$home_team), "scoreboard: &amp; or &#39; in a name",
                  !same(old$away_team_logo, new$away_team_logo) | !same(old$home_team_logo, new$home_team_logo), "scoreboard: page code in a logo")
   log <- rbind(data.table(game_id = x$game_id, fault = fault, rows = 1L)[!is.na(fault)],
-               data.table(game_id = x$game_id, fault = "scoreboard: home runs missing", rows = 1L)[filled])
+               data.table(game_id = x$game_id, fault = "scoreboard: home runs missing", rows = 1L)[filled],
+               data.table(game_id = x$game_id, fault = "scoreboard: home team unknown, left as is", rows = 0L)[unknown],
+               data.table(game_id = x$game_id, fault = "scoreboard: home team may be from the next game, left as is", rows = 0L)[next_game & !unknown])
   list(data = like(new, board), changes = log)
 }
 
 # ---- Play-by-play ----
 
 # One game the site lists under two ids. The copy that agrees with its own
-# scoreboard and box score stays; if both do, the lower id stays.
+# scoreboard and box score stays; if both do, the one with a run or an inning
+# that the other lacks; if there is none, the lower id.
 second_copies <- c("2425936" = "2382856", "2039325" = "2039320", "2053579" = "2053569", "2271107" = "2209217",
                    "2274387" = "2272197", "2210403" = "2204562", "2272786" = "2204624", "2387303" = "2381974",
                    "2268832" = "2276281", "2274338" = "2269112", "2271106" = "2204399", "2273277" = "2272752",
-                   "2374990" = "2374844")
+                   "2374990" = "2374844", "2191359" = "2190679", "2263185" = "2264219", "2372561" = "2424574",
+                   "2202537" = "2269533")
 
 # The page of one game showed the plays of another: MIT at Moravian on 05/27/2023
 # has the plays of the next day's game, which has none of its own.
@@ -145,7 +187,9 @@ text_runs <- function(events) {
 # - a score that counts plays, not runs, is blanked;
 # - runs the page left out are added on the play whose text has them, but only if
 #   both teams then end on the scoreboard's runs exactly;
-# - a score that stays 0-0 and can't be rebuilt that way is blanked.
+# - a score that stays 0-0 and can't be rebuilt that way is blanked, unless the
+#   game ended 1-0 in the last inning's bottom half: then it was 0-0 until the
+#   winning play, which is the one play missing.
 # Every other game that ends on another score than the scoreboard's keeps the
 # page's score: the play that scored is missing, and nothing here says where.
 repair_scores <- function(x, board) {
@@ -155,7 +199,7 @@ repair_scores <- function(x, board) {
 
   # On the play page the first team is the one that bats first, which is not
   # always the scoreboard's away team
-  g <- x[, .(n = .N, a = a[.N], h = h[.N], rises = sum(diff(a + h) > 0),
+  g <- x[, .(a = a[.N], h = h[.N], plays = counts_plays(a + h), last = top_bottom[.N], inning = inning[.N],
              top = if (top_bottom[1] == "top") team[1] else opponent[1],
              bot = if (top_bottom[1] == "top") opponent[1] else team[1]), by = game_id]
   g <- b[g, on = "game_id"]
@@ -163,25 +207,26 @@ repair_scores <- function(x, board) {
   g[, `:=`(want_a = fifelse(turned, rh, ra), want_h = fifelse(turned, ra, rh))]
   g <- g[(a != want_a | h != want_h) %in% TRUE]
 
-  counts_plays <- g[n >= 20 & rises > n / 2, game_id]
+  no_score <- g[(plays), game_id]
 
-  p <- x[game_id %in% setdiff(g$game_id, counts_plays), .(game_id, i, a, h, events, top = top_bottom == "top")]
+  p <- x[game_id %in% setdiff(g$game_id, no_score), .(game_id, i, a, h, events, top = top_bottom == "top")]
   p[, up := (a + h) - shift(a + h, fill = 0L), by = game_id]
   p[, add := pmax(0L, text_runs(events) - up)]
   p[, `:=`(add_a = cumsum(add * top), add_h = cumsum(add * !top)), by = game_id]
   end <- p[, .(add_a = add_a[.N], add_h = add_h[.N]), by = game_id][g, on = "game_id", nomatch = NULL]
   exact <- end[a + add_a == want_a & h + add_h == want_h, game_id]
-  stuck <- end[a == 0 & h == 0 & !game_id %in% exact, game_id]
+  walk_off <- end[want_a == 0 & want_h == 1 & last == "bottom" & inning >= 7, game_id]
+  stuck <- end[a == 0 & h == 0 & !game_id %in% c(exact, walk_off), game_id]
 
   p <- p[game_id %in% exact & add_a + add_h > 0]
   x[p$i, `:=`(away_team_runs = as.character(p$a + p$add_a), home_team_runs = as.character(p$h + p$add_h))]
-  x[game_id %in% c(counts_plays, stuck), `:=`(away_team_runs = NA_character_, home_team_runs = NA_character_)]
+  x[game_id %in% c(no_score, stuck), `:=`(away_team_runs = NA_character_, home_team_runs = NA_character_)]
 
   zero <- end[a == 0 & h == 0, game_id]
   log <- rbind(p[, .(rows = .N), by = game_id][, fault := fifelse(game_id %in% zero, "plays: score stuck at 0-0, rebuilt", "plays: runs left out, added")],
-               x[game_id %in% c(counts_plays, stuck), .(rows = .N), by = game_id][
+               x[game_id %in% c(no_score, stuck), .(rows = .N), by = game_id][
                  , fault := fifelse(game_id %in% stuck, "plays: score stuck at 0-0, blanked", "plays: score counts plays, blanked")])
-  left <- g[!game_id %in% c(counts_plays, stuck, exact), .(game_id, rows = 0L, fault = "plays: other final than the scoreboard, left as is")]
+  left <- g[!game_id %in% c(no_score, stuck, exact), .(game_id, rows = 0L, fault = "plays: other final than the scoreboard, left as is")]
   x[, c("i", "a", "h") := NULL]
   list(data = x, changes = rbind(log, left))
 }
@@ -192,7 +237,7 @@ repair_pbp <- function(pbp, board) {
   list(data = like(scores$data, pbp), changes = rbind(games$changes, scores$changes, fill = TRUE))
 }
 
-# Same columns, class and attributes as the published object
+# Same columns and class as the published object
 like <- function(x, old) {
   x <- as.data.frame(x)[names(old)]
   if (!identical(class(old), "data.frame")) class(x) <- class(old)
