@@ -14,10 +14,10 @@ eval(parse(text = code))
 
 # Four tables come first, then a heading table and a play table for each inning.
 # Play rows are: away text, score (away-home), home text.
-parse_page <- function(innings) {
+parse_page <- function(innings, away = "Visitors") {
   table <- function(rows) c("<table>", sprintf("<tr><td>%s</td><td>%s</td><td>%s</td></tr>", rows[, 1], rows[, 2], rows[, 3]), "</table>")
   other <- table(matrix("x", 1, 3))
-  plays <- lapply(innings, function(x) c(other, table(rbind(c("Visitors", "Score", "Hosts"), x))))
+  plays <- lapply(innings, function(x) c(other, table(rbind(c(away, "Score", "Hosts"), x))))
   writeLines(c("<html><body>", "<a href=\"/game/play_by_play/1\">Play by Play</a>", rep(other, 4), unlist(plays), "</body></html>"), page)
   ncaa_softball_pbp(99)
 }
@@ -28,13 +28,19 @@ x <- parse_page(list(
         c("", "1-0", "H. One flied out to cf."), c("", "", "R: 0, H: 0, E: 0, LOB: 0")),
   rbind(c("A. Three walked.", "1-0", ""), c("", "1-1", "H. Two homered."))))
 stopifnot(
-  x$team == c("Visitors", "Visitors", "Hosts", "Visitors", "Hosts"),
-  x$opponent == c("Hosts", "Hosts", "Visitors", "Hosts", "Visitors"),
-  x$top_bottom == c("top", "top", "bottom", "top", "bottom"),
-  x$play_id == c("99_1_0_1", "99_1_0_2", "99_1_1_1", "99_2_0_1", "99_2_1_1"))
+  identical(x$team, c("Visitors", "Visitors", "Hosts", "Visitors", "Hosts")),
+  identical(x$opponent, c("Hosts", "Hosts", "Visitors", "Hosts", "Visitors")),
+  identical(x$top_bottom, c("top", "top", "bottom", "top", "bottom")),
+  identical(x$play_id, c("99_1_0_1", "99_1_0_2", "99_1_1_1", "99_2_0_1", "99_2_1_1")))
 
-# Only the home team has plays: still the bottom half
-x <- parse_page(list(rbind(c("", "0-1", "H. One homered."), c("", "0-1", "H. Two walked."))))
-stopifnot(x$team == "Hosts", x$top_bottom == "bottom", x$play_id == c("99_1_1_1", "99_1_1_2"))
+# Only the home team has plays: still the bottom half. "South" contains "out", so
+# the second page's header line also passes the script's event filter.
+for (away in c("Visitors", "South")) {
+  x <- parse_page(list(rbind(c("", "0-1", "H. One homered."), c("", "0-1", "H. Two walked."))), away)
+  stopifnot(
+    identical(x$team, c("Hosts", "Hosts")),
+    identical(x$top_bottom, c("bottom", "bottom")),
+    identical(x$play_id, c("99_1_1_1", "99_1_1_2")))
+}
 
 cat("ok\n")
