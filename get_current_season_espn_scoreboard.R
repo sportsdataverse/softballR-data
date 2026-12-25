@@ -1,9 +1,6 @@
-install.packages("devtools", repos = "http://cran.us.r-project.org")
-library(devtools)
-library(magrittr)
+install.packages("remotes", repos = "http://cran.us.r-project.org")
+remotes::install_github("sportsdataverse/softballR")
 
-source_url("https://raw.githubusercontent.com/tmking2002/softballR/main/R/get_espn_season_scoreboard.R")
-
-scoreboard <- get_espn_season_scoreboard(2023)
+scoreboard <- softballR::get_espn_softball_season_scoreboard(2023)
 
 saveRDS(object = scoreboard, file = "data/espn_scoreboard_2023.RDS")
