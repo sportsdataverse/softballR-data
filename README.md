@@ -28,7 +28,7 @@ flowchart LR
     S[NCAA game pages] --> R[get_current_season_*.R]
     E[ESPN scoreboards] --> P[get_past_espn_scoreboards.R]
     R --> D[data/*.RDS on main]
-    P --> D
+    P -->|copied over| D
     D --> C[softballR load functions]
 ```
 
@@ -129,9 +129,9 @@ commits to `main`. As of December 2026 they are switched off in GitHub, so nothi
 
 | workflow | schedule | last run |
 |---|---|---|
-| [![update_ncaa_pbp.yml](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_pbp.yml/badge.svg)](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_pbp.yml) | daily 05:00 UTC | never run |
-| [![update_ncaa_playerbox.yml](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_playerbox.yml/badge.svg)](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_playerbox.yml) | daily 06:00 UTC | never run |
-| [![update_ncaa_scoreboard.yml](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_scoreboard.yml/badge.svg)](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_scoreboard.yml) | daily 05:00 UTC | never run |
+| [![update_ncaa_pbp.yml](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_pbp.yml/badge.svg)](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_pbp.yml) | daily 05:00 UTC | no recent run |
+| [![update_ncaa_playerbox.yml](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_playerbox.yml/badge.svg)](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_playerbox.yml) | daily 06:00 UTC | no recent run |
+| [![update_ncaa_scoreboard.yml](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_scoreboard.yml/badge.svg)](https://github.com/sportsdataverse/softballR-data/actions/workflows/update_ncaa_scoreboard.yml) | daily 05:00 UTC | no recent run |
 
 <!-- END GENERATED: status -->
 
@@ -150,7 +150,8 @@ Division I softball pages now being collected.
 | `get_current_season_ncaa_scoreboard.R` | Reads the 2025 scoreboards for all three divisions; keeps published games missing from the new read | `data/` |
 | `get_current_season_ncaa_pbp.R` | Adds new 2025 games to an existing season file; stops when the season has no file | `data/` |
 | `get_current_season_ncaa_playerbox.R` | Reads the 2025 player box scores | `data/` |
-| `get_current_season_espn_scoreboard.R`, `get_past_espn_scoreboards.R` | Read ESPN scoreboards | `data/` |
+| `get_current_season_espn_scoreboard.R` | Reads the 2023 ESPN scoreboards | `data/` |
+| `get_past_espn_scoreboards.R` | Reads the ESPN scoreboards of 2015 to 2022 | the top folder; the published copy is in `data/` |
 | `get_ncaa_team_info.R`, `get_team_info.R` | Read the team list; the output path is fixed to one computer, so edit it first | a local folder |
 | `repair_ncaa_files.R`, `repair_ncaa_doubleheaders.R` | Repair published files | the folder you name, never `data/` |
 | `repair_ncaa_2018_sides.R` | Functions that put the 2018 home and away teams right | nothing by itself |
