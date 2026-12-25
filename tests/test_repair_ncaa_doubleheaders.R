@@ -95,6 +95,7 @@ stopifnot(identical(sort(list.files(out)), c("doubleheaders.csv", "ncaa_scoreboa
           identical(readRDS(file.path(out, "ncaa_scoreboard_2014.RDS")), fixed),
           nrow(fread(file.path(out, "doubleheaders.csv"))) == nrow(settled),
           identical(before, tools::md5sum(list.files(data, full.names = TRUE))),
-          inherits(try(main_doubleheaders(data, data), silent = TRUE), "try-error"))
+          inherits(try(main_doubleheaders(data, data), silent = TRUE), "try-error"),
+          inherits(try(main_doubleheaders(out, data), silent = TRUE), "try-error")) # an old build is not mixed with a new one
 
 cat("all checks passed\n")

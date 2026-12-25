@@ -1,9 +1,9 @@
-# Repairs doubleheaders whose scores the old scraper paired wrongly in the
-# published NCAA scoreboards: four rows for two games (every away score with
+# Repairs doubleheaders whose scores are paired wrongly in the published NCAA
+# scoreboards: four rows for two games (every away score with
 # every home score, or each result twice), or two rows with the scores mixed up.
 # It uses only files that are already in data/, never scrapes and never writes to
 # data/: the scoreboards that change and a list of rows (doubleheaders.csv) go to
-# the folder you name.
+# the empty folder you name.
 #
 #   Rscript repair_ncaa_doubleheaders.R <output folder>
 #
@@ -15,7 +15,7 @@
 #   * the pitchers' runs allowed, where a file has them, do not point to another
 #     of the listed scores;
 #   * the box scores are complete for that scoreboard: they match it in 99% of
-#     the days with one game (2012 fails, with 26%, and so do D3 2021 and 2025).
+#     the days with one game (D1 2012 fails, with 26%; so do D3 2021 and all of 2025).
 # A doubleheader is two or four rows with the same date, away and home team.
 # Days with another number of rows stay: some of three rows are three real games.
 # So do days on which the teams swap sides, unless one side alone fits the above.
@@ -84,6 +84,7 @@ repair_doubleheaders <- function(board, settled) {
 
 main_doubleheaders <- function(out, data = "data") {
   if (normalizePath(out, mustWork = FALSE) == normalizePath(data)) stop("The output folder can't be data/")
+  if (length(list.files(out))) stop("The output folder must be empty")
   dir.create(out, showWarnings = FALSE, recursive = TRUE)
   read <- function(name) readRDS(file.path(data, name))
   boards <- list.files(data, "^ncaa_scoreboard_(D[23]_)?\\d{4}\\.RDS$")

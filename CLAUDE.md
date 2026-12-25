@@ -24,8 +24,8 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   - `repair_ncaa_files.R` — repairs known faults in the published scoreboards and
     2021-2023 PBP from files in `data/` alone. It writes to a folder you name,
     never to `data/`; copying the result into `data/` on `main` publishes it.
-  - `repair_ncaa_doubleheaders.R` — the same for doubleheaders whose scores the
-    old scraper paired wrongly. The hitting box scores decide; what they
+  - `repair_ncaa_doubleheaders.R` — the same for doubleheaders whose scores
+    are paired wrongly. The hitting box scores decide; what they
     can't settle stays as it is; its header says what `doubleheaders.csv` lists.
   - `get_current_season_ncaa_playerbox.R` — hitting + pitching box scores,
     writes `d{1,2,3}_{hitting,pitching}_box_scores_{year}.RDS`.
