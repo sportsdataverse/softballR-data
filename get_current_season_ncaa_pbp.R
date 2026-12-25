@@ -76,8 +76,8 @@ ncaa_softball_pbp <- function(game_id){
                     stringr::str_detect(opponent, "\\(|R:")) %>%
     dplyr::select(-new_inning)
 
-  away_team <- ifelse(filtered$team[1] != "", team_col, opponent_col)
-  top_bottom <- as.character(ifelse(!filtered[away_team] == "", "bottom", "top"))
+  # The page lists the away team first, and the away team bats in the top half
+  top_bottom <- ifelse(filtered$team == "", "bottom", "top")
 
   filtered <- filtered  %>%
     dplyr::mutate(top_bottom = top_bottom,
