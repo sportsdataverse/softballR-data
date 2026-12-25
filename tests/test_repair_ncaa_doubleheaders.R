@@ -1,0 +1,78 @@
+# Offline checks of repair_ncaa_doubleheaders.R on made-up games.
+# Run from the repo root: Rscript tests/test_repair_ncaa_doubleheaders.R
+source("repair_ncaa_doubleheaders.R")
+
+row <- function(id, away, ra, home, rh, day = "02/08/2014") data.frame(
+  away_team = away, away_team_id = "1", away_team_logo = NA, away_team_runs = ra,
+  home_team = home, home_team_id = "2", home_team_logo = NA, home_team_runs = rh,
+  game_date = day, game_id = as.character(id), status = "Final")
+# Batters r1 and r2 score; the pitchers of each team allow the other team's runs unless p1/p2 say otherwise
+box <- function(id, t1, r1, t2, r2, p1 = r2, p2 = r1) data.frame(
+  game_id = as.character(id), player = c("a", "b", "c", "d"), team = c(t1, t1, t2, t2), opponent = c(t2, t2, t1, t1),
+  r = c(r1, 0, r2, 0), ip = c(0, 7, 0, 7), r_2 = c(0, p1, 0, p2))
+four <- function(id, away, home, a = c(3, 0), h = c(4, 10)) rbind(
+  row(id, away, a[1], home, h[1]), row(id + 1, away, a[2], home, h[1]), row(id + 2, away, a[1], home, h[2]), row(id + 3, away, a[2], home, h[2]))
+
+single <- do.call(rbind, lapply(1:100, function(i) row(i, paste0("A", i), i, paste0("H", i), 1)))
+single_box <- do.call(rbind, lapply(1:100, function(i) box(i, paste0("A", i), i, paste0("H", i), 1)))
+
+board <- rbind(single,
+  four(200, "Cross", "Pair"),                                     # played 3-4 and 0-10, known for the last two ids
+  four(210, "One", "Box"),                                        # one box score: the second id is unknown
+  four(220, "Bad", "Fit"),                                        # a box score with a score that is not listed
+  four(230, "Same", "Corner"),                                    # two box scores that leave 0 and 10 unused
+  four(270, "Half", "Used"),                                      # two box scores that leave only the away 0 unused
+  four(240, "Known", "Id"),                                       # an id to drop has plays
+  four(250, "Clash", "Pitch"),                                    # pitchers point to another listed score
+  four(260, "Twice", "Shutout", a = c(5, 5), h = c(0, 2)),        # one side scored the same in both games
+  rbind(row(300, "Swap", 10, "Home", 3), row(301, "Swap", 2, "Home", 0)),    # played 10-0 and 2-3
+  rbind(row(310, "Fine", 1, "Home", 2), row(311, "Fine", 4, "Home", 3)),
+  rbind(row(320, "Late", 1, "Home", 2), row(321, "Late", 4, "Home", 3)),     # one box score is short a run
+  rbind(row(330, "Three", 1, "Home", 2), row(331, "Three", 4, "Home", 3), row(332, "Three", 1, "Home", 3)))
+boxes <- rbind(single_box,
+  box(202, "Pair", 4, "Cross", 3), box(203, "Cross", 0, "Pair", 10),
+  box(210, "One", 0, "Box", 10),
+  box(220, "Bad", 3, "Fit", 4), box(221, "Bad", 0, "Fit", 9),
+  box(230, "Same", 3, "Corner", 4), box(231, "Same", 3, "Corner", 4),
+  box(270, "Half", 3, "Used", 4), box(271, "Half", 3, "Used", 10),
+  box(240, "Known", 3, "Id", 4), box(241, "Known", 0, "Id", 10),
+  box(250, "Clash", 3, "Pitch", 4, p1 = 10), box(251, "Clash", 0, "Pitch", 10),
+  box(262, "Twice", 5, "Shutout", 0), box(263, "Twice", 5, "Shutout", 2),
+  box(300, "Swap", 10, "Home", 0), box(301, "Swap", 2, "Home", 3),
+  box(310, "Fine", 1, "Home", 2), box(311, "Fine", 4, "Home", 3),
+  box(320, "Late", 1, "Home", 2), box(321, "Late", 4, "Home", 2),
+  box(330, "Three", 1, "Home", 2), box(331, "Three", 4, "Home", 3))
+boxes <- rbind(boxes, boxes[boxes$game_id == "202", ]) # repeated rows, as in some files
+
+known <- c(boxes$game_id, "243")
+settled <- settle_doubleheaders(board, box_runs(boxes), runs_allowed(boxes), known)
+fixed <- repair_doubleheaders(board, settled)
+score <- function(ids, x = fixed) { x <- x[match(ids, x$game_id), ]; paste0(x$away_team_runs, "-", x$home_team_runs) }
+action <- function(id) settled[game_id == id, action]
+
+stopifnot(
+  # Four rows become the two games, each with its own score
+  !any(c("200", "201") %in% fixed$game_id), identical(score(c("202", "203")), c("3-4", "0-10")),
+  !any(c("260", "261") %in% fixed$game_id), identical(score(c("262", "263")), c("5-0", "5-2")),
+  # Two rows get their own scores back
+  identical(score(c("300", "301")), c("10-0", "2-3")),
+  # Everything else stays, and four-row days say why
+  nrow(fixed) == nrow(board) - 4, identical(names(fixed), names(board)), identical(sapply(fixed, class), sapply(board, class)),
+  grepl("ids with a box score: 1", action("210")), grepl("do not fit", action("220")), grepl("do not fit", action("230")), grepl("do not fit", action("270")),
+  grepl("another file", action("240")), grepl("pitchers disagree", action("250")),
+  !any(c("310", "320", "330") %in% settled$game_id))
+same <- !board$game_id %in% settled[action %in% c("drop", "correct"), game_id]
+stopifnot(isTRUE(all.equal(board[same, ], fixed[fixed$game_id %in% board$game_id[same], ], check.attributes = FALSE)))
+
+# A second run changes nothing
+again <- settle_doubleheaders(fixed, box_runs(boxes), runs_allowed(boxes), known)
+stopifnot(!any(again$action %in% c("drop", "correct")))
+
+# A season whose box scores miss runs is left alone; one without pitchers' runs is still repaired
+short <- boxes; short$r[short$game_id %in% as.character(1:5)] <- 0
+left <- settle_doubleheaders(board, box_runs(short), runs_allowed(short), known)
+stopifnot(all(grepl("incomplete", left$action)), nrow(left) == 32)
+no_pitch <- settle_doubleheaders(board, box_runs(boxes), runs_allowed(boxes[c("game_id", "team", "opponent", "r")]), known)
+stopifnot(no_pitch[game_id == "202", action] %in% c("keep", "correct"), no_pitch[game_id == "250", action] %in% c("keep", "correct"))
+
+cat("all checks passed\n")

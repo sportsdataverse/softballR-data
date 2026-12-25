@@ -1,0 +1,111 @@
+# Repairs doubleheaders whose scores the old scraper paired wrongly in the
+# published NCAA scoreboards: four rows for two games (every away score with
+# every home score, or each result twice), or two rows with the scores mixed up.
+# It uses only files that are already in data/, never scrapes and never writes to
+# data/: the scoreboards that change and a list of rows (doubleheaders.csv) go to
+# the folder you name.
+#
+#   Rscript repair_ncaa_doubleheaders.R <output folder>
+#
+# The hitting box scores say which two games were played. A doubleheader is
+# repaired only if all of this holds; anything else stays as it is:
+#   * exactly two of its ids have a box score with both teams, and those two
+#     scores use up every away score and every home score that is listed;
+#   * the ids to drop are in no box score or play-by-play file at all;
+#   * the pitchers' runs allowed, where a file has them, do not point to another
+#     of the listed scores;
+#   * the season's box scores are complete: they match the scoreboard in 99% of
+#     the days with one game (2012 fails: 26%).
+# Days with three rows stay too: some are three real games.
+#
+# Running it again on repaired files changes nothing.
+
+source("repair_ncaa_files.R") # box_runs()
+
+# Runs allowed by each team's pitchers. Only some hitting files have them (r_2).
+runs_allowed <- function(box) {
+  box <- unique(as.data.table(box))
+  if (!all(c("ip", "r_2") %in% names(box))) return(data.table(game_id = character(), team = character(), allowed = numeric()))
+  box[suppressWarnings(as.numeric(ip)) > 0, .(allowed = sum(as.numeric(r_2), na.rm = TRUE)), by = .(game_id = as.character(game_id), team)]
+}
+
+# board: one scoreboard. runs: box_runs() of the season, all divisions.
+# allowed: runs_allowed() of the season. known: every id in a box score or
+# play-by-play file. Returns the rows of the doubleheaders that change or, with
+# four rows, can't be settled: row number i, action, and the box score's runs.
+settle_doubleheaders <- function(board, runs, allowed, known) {
+  d <- as.data.table(board)[, .(i = .I, game_id = as.character(game_id), day = game_date, away = away_team, home = home_team,
+                                away_runs = as.numeric(away_team_runs), home_runs = as.numeric(home_team_runs))]
+  d <- d[!is.na(away) & !is.na(home) & away != home]
+  d[, n := .N, by = .(day, away, home)]
+  d <- runs[d, on = "game_id"]
+  d[, `:=`(box_away = fcase(t1 == away & t2 == home, r1, t1 == home & t2 == away, r2),
+           box_home = fcase(t1 == away & t2 == home, r2, t1 == home & t2 == away, r1))]
+  d[, has := !is.na(box_away) & !is.na(box_home)]
+  d[, agrees := has & (away_runs == box_away & home_runs == box_home) %in% TRUE]
+  complete <- d[n == 1 & has, .N > 0 && mean(agrees) >= 0.99]
+
+  d[, look := n == 4 | (n == 2 & all(has) & !all(agrees)), by = .(day, away, home)]
+  d <- d[(look)]
+  if (!nrow(d)) return(d[, .(i, game_id, day, away, home, away_runs, home_runs, box_away, box_home, rows = n, action = character())])
+
+  d[allowed, on = .(game_id, home = team), pitch_away := i.allowed]
+  d[allowed, on = .(game_id, away = team), pitch_home := i.allowed]
+  d[, action := {
+    two <- sum(has) == 2
+    used <- two && setequal(box_away[has], away_runs) && setequal(box_home[has], home_runs)
+    pitch <- paste(pitch_away, pitch_home)
+    clash <- any(has & pitch != paste(box_away, box_home) & pitch %in% paste(away_runs, home_runs))
+    if (!complete) "left: the season's box scores are incomplete"
+    else if (!two) paste("left: ids with a box score:", sum(has))
+    else if (!used) "left: the box scores do not fit the listed scores"
+    else if (any(game_id[!has] %in% known)) "left: an id to drop is in another file"
+    else if (clash) "left: batters and pitchers disagree"
+    else fifelse(!has, "drop", fifelse(agrees, "keep", "correct"))
+  }, by = .(day, away, home)]
+  # Two rows that can't be settled are not listed: nothing shows they are wrong
+  d <- d[n == 4 | action %in% c("keep", "correct")]
+  d[order(i), .(i, game_id, day, away, home, away_runs, home_runs, box_away, box_home, rows = n, action)]
+}
+
+repair_doubleheaders <- function(board, settled) {
+  fix <- settled[action == "correct"]
+  as_type <- function(x, like) methods::as(x, class(like)[1])
+  board$away_team_runs[fix$i] <- as_type(fix$box_away, board$away_team_runs)
+  board$home_team_runs[fix$i] <- as_type(fix$box_home, board$home_team_runs)
+  drop <- settled[action == "drop", i]
+  if (length(drop)) board <- board[-drop, ]
+  board
+}
+
+main_doubleheaders <- function(out, data = "data") {
+  if (normalizePath(out, mustWork = FALSE) == normalizePath(data)) stop("The output folder can't be data/")
+  dir.create(out, showWarnings = FALSE, recursive = TRUE)
+  read <- function(name) readRDS(file.path(data, name))
+  boards <- list.files(data, "^ncaa_scoreboard_(D[23]_)?\\d{4}\\.RDS$")
+  seasons <- sub(".*_(\\d{4})\\.RDS", "\\1", boards)
+  rows <- list()
+  for (season in unique(seasons)) {
+    ids <- function(pattern) lapply(list.files(data, sprintf(pattern, season)), function(f) as.character(unique(read(f)$game_id)))
+    hitting <- lapply(list.files(data, sprintf("^[dD][123]_hitting_box_scores_%s\\.RDS$", season)), read)
+    if (!length(hitting)) next
+    runs <- unique(rbindlist(lapply(hitting, box_runs)), by = "game_id")
+    allowed <- unique(rbindlist(lapply(hitting, runs_allowed)), by = c("game_id", "team"))
+    known <- unique(c(unlist(lapply(hitting, function(x) as.character(x$game_id))),
+                      unlist(ids("^[dD][123]_pitching_box_scores_%s\\.RDS$")), unlist(ids("^d[123]_ncaa_pbp_%s\\.RDS$"))))
+    for (name in boards[seasons == season]) {
+      board <- read(name)
+      settled <- settle_doubleheaders(board, runs, allowed, known)
+      rows[[name]] <- cbind(file = rep(name, nrow(settled)), settled[, -"i"])
+      n <- settled[, table(factor(action, c("drop", "correct")))]
+      message(name, ": ", n[["drop"]], " rows dropped, ", n[["correct"]], " scores corrected")
+      if (sum(n)) saveRDS(repair_doubleheaders(board, settled), file.path(out, name))
+    }
+  }
+  fwrite(rbindlist(rows), file.path(out, "doubleheaders.csv"))
+}
+
+if (sys.nframe() == 0) {
+  if (length(args) != 1) stop("Usage: Rscript repair_ncaa_doubleheaders.R <output folder>")
+  main_doubleheaders(args)
+}

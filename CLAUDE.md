@@ -24,6 +24,9 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   - `repair_ncaa_files.R` — repairs known faults in the published scoreboards and
     2021-2023 PBP from files in `data/` alone. It writes to a folder you name,
     never to `data/`; copying the result into `data/` on `main` publishes it.
+  - `repair_ncaa_doubleheaders.R` — the same for doubleheaders whose scores the
+    old scraper paired wrongly. The hitting box scores decide; a doubleheader
+    they can't settle stays as it is and is listed in `doubleheaders.csv`.
   - `get_current_season_ncaa_playerbox.R` — hitting + pitching box scores,
     writes `d{1,2,3}_{hitting,pitching}_box_scores_{year}.RDS`.
   - `get_past_espn_scoreboards.R`, `get_current_season_espn_scoreboard.R` — ESPN.
@@ -63,10 +66,14 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   in D2 and D3: almost none of those games is in a box score or play-by-play
   file. In such a row the away columns can hold the home team. `changes.csv`
   lists these rows, and those whose home team may be the next game's.
+- Before 2019, many doubleheaders on the scoreboards are stored as four rows, or
+  as two rows with the scores mixed up. Until they are repaired, take a game's
+  runs from the hitting box scores (2012's are incomplete).
 
 ## Tests
 
-Offline, from the repo root: `Rscript tests/test_repair_ncaa_files.R` and
+Offline, from the repo root: `Rscript tests/test_repair_ncaa_files.R`,
+`Rscript tests/test_repair_ncaa_doubleheaders.R` and
 `Rscript tests/test_get_current_season_ncaa_pbp.R`. No workflow runs them.
 
 ## CI
