@@ -71,16 +71,16 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   lists these rows, and those whose home team may be the next game's.
 - Doubleheaders of 2012 to 2018 that are still wrong on the scoreboards: about
   410 stored as four rows, which the files here can't settle (2012's box scores
-  are incomplete; the others lack one); 56 days of 2013 to 2018 with three rows
-  that have the same home team (on 26 of them a fourth row has the teams the other
-  way round; six have a box score for each row; most of the other 24 are probably
+  are incomplete; the others lack at least one); 56 days of 2013 to 2018 with three rows
+  that have the same home team (on 26 of them a fourth row has home and away
+  swapped; six have a box score for each row; most of the other 24 are probably
   two games and a repeat or a score that never happened); and about 35 two-row
   days that disagree with a box score. 2012 can't be checked.
 - The 2018 scoreboards had home and away swapped in most games. 21,023 were
-  turned round on December 25, 2026 (`06cb91e7`) and 598 were right already. The
+  corrected on December 25, 2026 (`06cb91e7`) and 598 were right already. The
   other 815 can't be judged from the files here and keep the sides the old scraper
   gave them: in D1 and D2 most are probably swapped, in D3 it is unclear. Don't
-  turn the whole file round. In games without a box score the runs can also be
+  swap the whole file. In games without a box score the runs can also be
   next to the wrong team.
 - In 2012 to 2017, 2 to 4% of the games have home and away the other way round
   than the box score, which lists the visiting team first; so do some games of
