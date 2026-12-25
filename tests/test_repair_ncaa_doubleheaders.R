@@ -165,10 +165,10 @@ late <- passes(10)
 stopifnot(inherits(late, "try-error"), grepl("do not settle", late), calls == 10)
 # The same for a row that should be dropped and for a score that should be corrected
 fix <- repair_doubleheaders
-repair_doubleheaders <- function(board, settled) board
+repair_doubleheaders <<- function(board, settled) board
 for (ids in list(300:301, 330:332)) stopifnot(grepl("do not settle", try(
   repair_board(board[board$game_id %in% c(1:100, ids), ], box_runs(boxes), runs_allowed(boxes), known), silent = TRUE)))
-repair_doubleheaders <- fix
+repair_doubleheaders <<- fix
 
 # A run that stops leaves no scoreboard behind
 writeLines("not a scoreboard", file.path(data, "ncaa_scoreboard_2019.RDS")); saveRDS(x18, file.path(data, "d1_hitting_box_scores_2019.RDS"))
