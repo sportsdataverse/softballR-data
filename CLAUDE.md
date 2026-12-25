@@ -31,8 +31,8 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
 - **Publish target:** the `.RDS` files are committed directly to `data/` on the
   `main` branch — there is **no release/tag mechanism**. `softballR`'s `load_*`
   functions read them via raw GitHub blob URLs
-  (`github.com/{tmking2002,sportsdataverse}/softballR-data/.../data/<file>.RDS?raw=true`).
-  Both org paths appear across the build scripts and the package loaders.
+  (`github.com/sportsdataverse/softballR-data/.../data/<file>.RDS?raw=true`).
+  Some build scripts still use the old `tmking2002` path, which redirects.
 - **Refresh is incremental:** scripts pull the existing `.RDS` from GitHub, find
   the most-recent game already present, scrape only newer games, `rbind`, and
   re-`saveRDS`.
