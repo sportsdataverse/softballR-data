@@ -66,9 +66,15 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   in D2 and D3: almost none of those games is in a box score or play-by-play
   file. In such a row the away columns can hold the home team. `changes.csv`
   lists these rows, and those whose home team may be the next game's.
-- Before 2019, many doubleheaders on the scoreboards are stored as four rows, or
-  as two rows with the scores mixed up. Until they are repaired, take a game's
-  runs from the hitting box scores (2012's are incomplete).
+- Doubleheaders of 2012 to 2018 that are still wrong on the scoreboards: about
+  410 stored as four rows, which the files here can't settle (2012's box scores
+  are incomplete; the others lack one, except six that the repair script can
+  settle but that are not published yet); about 190 days of 2013 to 2018 with
+  three rows, most of them two games and a repeat or a score that never happened;
+  and about 35 two-row days that disagree with a box score. 2012 can't be checked.
+- The 2018 scoreboards look swapped, home for away, in all three divisions (the
+  "home" team won 43 to 45% of the games). Each team still has its
+  own runs, except next to a moved name (see the rows without a home team).
 
 ## Tests
 

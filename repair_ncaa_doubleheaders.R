@@ -11,14 +11,16 @@
 # repaired only if all of this holds; anything else stays as it is:
 #   * exactly two of its ids have a box score with both teams, and those two
 #     scores use up every away score and every home score that is listed;
-#   * the ids to drop are in no box score or play-by-play file at all;
+#   * the ids to drop are in no box score or play-by-play file of any season;
 #   * the pitchers' runs allowed, where a file has them, do not point to another
-#     of the listed scores;
+#     listed score of either team;
 #   * the box scores are complete for that scoreboard: they match it in 99% of
 #     the days with one game (D1 2012 fails, with 26%; so do D3 2021 and all of 2025).
 # A doubleheader is two or four rows with the same date, away and home team.
-# Days with another number of rows stay: some of three rows are three real games.
-# So do days on which the teams swap sides, unless one side alone fits the above.
+# Days with another number of rows stay and are not listed. Most days with three
+# rows are two games and a row that repeats one of them or shows a score that
+# never happened; a few are three real games. Days on which the teams swap sides
+# also stay, unless one side alone fits the above.
 # doubleheaders.csv lists every four-row day, and the two-row days on which a box
 # score disagrees with the scoreboard, with the reason if they are left alone.
 #
@@ -30,7 +32,8 @@ source("repair_ncaa_files.R") # box_runs()
 runs_allowed <- function(box) {
   box <- unique(as.data.table(box))
   if (!all(c("ip", "r_2") %in% names(box))) return(data.table(game_id = character(), team = character(), allowed = numeric()))
-  box[suppressWarnings(as.numeric(ip)) > 0, .(allowed = sum(as.numeric(r_2), na.rm = TRUE)), by = .(game_id = as.character(game_id), team)]
+  # A pitcher who got no out has ip 0 and can still allow runs
+  box[!is.na(suppressWarnings(as.numeric(ip))), .(allowed = sum(as.numeric(r_2), na.rm = TRUE)), by = .(game_id = as.character(game_id), team)]
 }
 
 # board: one scoreboard. runs: box_runs() of the season, all divisions.
@@ -58,8 +61,7 @@ settle_doubleheaders <- function(board, runs, allowed, known) {
   d[, action := {
     two <- sum(has) == 2
     used <- two && setequal(box_away[has], away_runs) && setequal(box_home[has], home_runs)
-    pitch <- paste(pitch_away, pitch_home)
-    clash <- any(has & pitch != paste(box_away, box_home) & pitch %in% paste(away_runs, home_runs))
+    clash <- any(has & (pitch_away != box_away & pitch_away %in% away_runs | pitch_home != box_home & pitch_home %in% home_runs), na.rm = TRUE)
     if (!complete) "left: the season's box scores are incomplete"
     else if (anyDuplicated(game_id)) "left: an id is listed twice"
     else if (!two) paste("left: ids with a box score:", sum(has))
@@ -89,15 +91,13 @@ main_doubleheaders <- function(out, data = "data") {
   read <- function(name) readRDS(file.path(data, name))
   boards <- list.files(data, "^ncaa_scoreboard_(D[23]_)?\\d{4}\\.RDS$")
   seasons <- sub(".*_(\\d{4})\\.RDS", "\\1", boards)
+  known <- unique(unlist(lapply(list.files(data, "^[dD][123]_.*(box_scores|pbp)_\\d{4}\\.RDS$"), function(f) as.character(unique(read(f)$game_id)))))
   rows <- list()
   for (season in unique(seasons)) {
-    ids <- function(pattern) lapply(list.files(data, sprintf(pattern, season)), function(f) as.character(unique(read(f)$game_id)))
     hitting <- lapply(list.files(data, sprintf("^[dD][123]_hitting_box_scores_%s\\.RDS$", season)), read)
     if (!length(hitting)) next
     runs <- unique(rbindlist(lapply(hitting, box_runs)), by = "game_id")
     allowed <- unique(rbindlist(lapply(hitting, runs_allowed)), by = c("game_id", "team"))
-    known <- unique(c(unlist(lapply(hitting, function(x) as.character(x$game_id))),
-                      unlist(ids("^[dD][123]_pitching_box_scores_%s\\.RDS$")), unlist(ids("^d[123]_ncaa_pbp_%s\\.RDS$"))))
     for (name in boards[seasons == season]) {
       board <- read(name)
       settled <- settle_doubleheaders(board, runs, allowed, known)

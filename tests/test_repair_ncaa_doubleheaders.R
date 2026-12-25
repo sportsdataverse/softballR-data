@@ -26,6 +26,9 @@ board <- rbind(single,
   four(250, "Clash", "Pitch"),                                    # pitchers point to another listed score
   transform(four(280, "Repeated", "Row", a = c(3, 3), h = c(4, 4)), game_id = c("280", "280", "282", "283")),   # one box score, on an id listed twice
   four(290, "No", "Boxes"),
+  four(420, "No", "Out"),                                         # a pitcher without an out allowed 6 of the 10 runs
+  four(410, "Later", "Plays"),                                    # an id to drop has plays in another season
+  four(400, "Half", "Clash"),                                     # one team's pitchers point to another listed score
   four(260, "Twice", "Shutout", a = c(5, 5), h = c(0, 2)),        # one side scored the same in both games
   rbind(row(300, "Swap", 10, "Home", 3), row(301, "Swap", 2, "Home", 0)),    # played 10-0 and 2-3
   rbind(row(310, "Fine", 1, "Home", 2), row(311, "Fine", 4, "Home", 3)),
@@ -44,6 +47,9 @@ boxes <- rbind(single_box,
   box(280, "Repeated", 3, "Row", 4),
   box(340, "Doubt", 10, "Home", 0, p1 = 3), box(341, "Doubt", 2, "Home", 3),
   box(350, "Away", 1, "Side", 2), box(351, "Side", 4, "Away", 3),
+  box(420, "No", 3, "Out", 4), transform(box(421, "No", 0, "Out", 10, p1 = 4), r_2 = c(6, 4, 0, 0)),
+  box(410, "Later", 3, "Plays", 4), box(411, "Later", 0, "Plays", 10),
+  box(400, "Half", 3, "Clash", 4, p1 = 5, p2 = 0), box(401, "Half", 0, "Clash", 10, p2 = 1),
   box(262, "Twice", 5, "Shutout", 0), box(263, "Twice", 5, "Shutout", 2),
   box(300, "Swap", 10, "Home", 0), box(301, "Swap", 2, "Home", 3),
   box(310, "Fine", 1, "Home", 2), box(311, "Fine", 4, "Home", 3),
@@ -51,7 +57,7 @@ boxes <- rbind(single_box,
   box(330, "Three", 1, "Home", 2), box(331, "Three", 4, "Home", 3))
 boxes <- rbind(boxes, boxes[boxes$game_id == "202", ]) # repeated rows, as in some files
 
-known <- c(boxes$game_id, "243")
+known <- c(boxes$game_id, "243", "413")
 settled <- settle_doubleheaders(board, box_runs(boxes), runs_allowed(boxes), known)
 fixed <- repair_doubleheaders(board, settled)
 score <- function(ids, x = fixed) { x <- x[match(ids, x$game_id), ]; paste0(x$away_team_runs, "-", x$home_team_runs) }
@@ -64,9 +70,9 @@ stopifnot(
   # Two rows get their own scores back
   identical(score(c("300", "301")), c("10-0", "2-3")),
   # Everything else stays, and four-row days say why
-  nrow(fixed) == nrow(board) - 4, identical(names(fixed), names(board)), identical(sapply(fixed, class), sapply(board, class)),
+  !any(c("422", "423") %in% fixed$game_id), nrow(fixed) == nrow(board) - 6, identical(names(fixed), names(board)), identical(sapply(fixed, class), sapply(board, class)),
   grepl("ids with a box score: 1", action("210")), grepl("do not fit", action("220")), grepl("do not fit", action("230")), grepl("do not fit", action("270")),
-  grepl("another file", action("240")), grepl("pitchers disagree", action("250")),
+  grepl("another file", action("240")), grepl("another file", action("410")), grepl("pitchers disagree", action("250")), grepl("pitchers disagree", action("400")),
   grepl("listed twice", action("282")), grepl("ids with a box score: 0", action("290")),
   # Two-row days are listed only if a box score disagrees
   grepl("do not fit", action("320")), grepl("pitchers disagree", action("340")),
@@ -81,14 +87,15 @@ stopifnot(!any(again$action %in% c("drop", "correct")))
 # A season whose box scores miss runs is left alone; one without pitchers' runs is still repaired
 short <- boxes; short$r[short$game_id %in% as.character(1:2)] <- 0 # 98% match
 left <- settle_doubleheaders(board, box_runs(short), runs_allowed(short), known)
-stopifnot(all(grepl("incomplete", left$action)), nrow(left) == 46)
+stopifnot(all(grepl("incomplete", left$action)), nrow(left) == 58)
 no_pitch <- settle_doubleheaders(board, box_runs(boxes), runs_allowed(boxes[c("game_id", "team", "opponent", "r")]), known)
 stopifnot(no_pitch[game_id == "202", action] %in% c("keep", "correct"), no_pitch[game_id == "250", action] %in% c("keep", "correct"))
 
 # The whole run: only the scoreboard that changes is written, and data/ stays as it is
 data <- file.path(tempdir(), "data"); out <- file.path(tempdir(), "out"); dir.create(data)
 saveRDS(board, file.path(data, "ncaa_scoreboard_2014.RDS")); saveRDS(single, file.path(data, "ncaa_scoreboard_D2_2014.RDS"))
-saveRDS(boxes, file.path(data, "d1_hitting_box_scores_2014.RDS")); saveRDS(data.frame(game_id = "243"), file.path(data, "D1_pitching_box_scores_2014.RDS"))
+saveRDS(boxes, file.path(data, "d1_hitting_box_scores_2014.RDS")); saveRDS(data.frame(game_id = "243"), file.path(data, "D1_pitching_box_scores_2019.RDS"))
+saveRDS(data.frame(game_id = "413"), file.path(data, "d1_ncaa_pbp_2021.RDS"))
 before <- tools::md5sum(list.files(data, full.names = TRUE))
 suppressMessages(main_doubleheaders(out, data))
 stopifnot(identical(sort(list.files(out)), c("doubleheaders.csv", "ncaa_scoreboard_2014.RDS")),
