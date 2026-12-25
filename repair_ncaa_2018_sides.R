@@ -11,9 +11,10 @@
 #   * the day does not list the two teams three times or more, unless every one of
 #     those rows can be judged: the doubleheader repair needs them together.
 # Games without a box score stay: in some of them the runs are next to the wrong
-# team, and nothing in data/ says in which. Most of them are probably swapped too.
+# team, and nothing in data/ says in which. In D1 and D2 the home team won only 36%
+# of them, so most are probably swapped too; in D3 it won 55%, which leaves it open.
 # So on about 80 days with two games one row is turned and the other is not,
-# although both were probably listed the same way.
+# although both may have been listed the same way.
 
 source("repair_ncaa_files.R") # box_runs()
 

@@ -150,6 +150,26 @@ stopifnot(identical(sort(list.files(out)), c("doubleheaders.csv", "ncaa_scoreboa
           identical(readRDS(file.path(out, "ncaa_scoreboard_2018.RDS")), both$board),
           nrow(fread(file.path(out, "sides_2018.csv"))) == nrow(b18))
 
+# Repairs that still change something on the tenth pass are an error, not a result.
+# turn_sides() is made to fail until its nth call, so each pass finds the same work.
+turn <- turn_sides
+passes <- function(nth) {
+  calls <<- 0
+  turn_sides <<- function(board, judged) { calls <<- calls + 1; if (calls < nth) board else turn(board, judged) }
+  on.exit(turn_sides <<- turn)
+  try(repair_board(b18[b18$game_id != "602", ], box_runs(x18), runs_allowed(x18), x18$game_id, outs_pitched(x18)), silent = TRUE)
+}
+on_time <- passes(9)
+stopifnot(identical(on_time$board, both$board), calls == 10)
+late <- passes(10)
+stopifnot(inherits(late, "try-error"), grepl("do not settle", late), calls == 10)
+# The same for a row that should be dropped and for a score that should be corrected
+fix <- repair_doubleheaders
+repair_doubleheaders <<- function(board, settled) board
+for (ids in list(300:301, 330:332)) stopifnot(grepl("do not settle", try(
+  repair_board(board[board$game_id %in% c(1:100, ids), ], box_runs(boxes), runs_allowed(boxes), known), silent = TRUE)))
+repair_doubleheaders <<- fix
+
 # A run that stops leaves no scoreboard behind
 writeLines("not a scoreboard", file.path(data, "ncaa_scoreboard_2019.RDS")); saveRDS(x18, file.path(data, "d1_hitting_box_scores_2019.RDS"))
 half <- file.path(tempdir(), "half")
