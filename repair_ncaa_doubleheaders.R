@@ -17,7 +17,8 @@
 #   * the box scores are complete for that scoreboard: they match it in 99% of
 #     the days with one game (D1 2012 fails, with 26%; so do D3 2021 and all of 2025).
 # A doubleheader is two or four rows with the same date, away and home team.
-# Days with another number of rows stay: some of three rows are three real games.
+# Days with another number of rows stay and are not listed. Most days with three
+# rows are two games and a score that never happened; a few are three real games.
 # So do days on which the teams swap sides, unless one side alone fits the above.
 # doubleheaders.csv lists every four-row day, and the two-row days on which a box
 # score disagrees with the scoreboard, with the reason if they are left alone.
@@ -30,7 +31,8 @@ source("repair_ncaa_files.R") # box_runs()
 runs_allowed <- function(box) {
   box <- unique(as.data.table(box))
   if (!all(c("ip", "r_2") %in% names(box))) return(data.table(game_id = character(), team = character(), allowed = numeric()))
-  box[suppressWarnings(as.numeric(ip)) > 0, .(allowed = sum(as.numeric(r_2), na.rm = TRUE)), by = .(game_id = as.character(game_id), team)]
+  # A pitcher who got no out has ip 0 and can still allow runs
+  box[!is.na(suppressWarnings(as.numeric(ip))), .(allowed = sum(as.numeric(r_2), na.rm = TRUE)), by = .(game_id = as.character(game_id), team)]
 }
 
 # board: one scoreboard. runs: box_runs() of the season, all divisions.
