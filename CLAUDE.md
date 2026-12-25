@@ -77,9 +77,10 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   with a box score. 2012 can't be checked.
 - The 2018 scoreboards had home and away swapped in most games. 21,023 were
   turned round on REPAIR_DATE and 598 were right already. The other 815 can't be
-  judged from the files here and are as the old scraper wrote them, most of them
-  probably swapped, so don't turn the whole file round. Each team has its own
-  runs, except next to a moved name (see the rows without a home team).
+  judged from the files here and keep the sides the old scraper gave them, most
+  of them probably swapped, so don't turn the whole file round. As far as the box
+  scores show, each team has its own runs, except next to a moved name (see the
+  rows without a home team).
 - In 2012 to 2017, 2 to 4% of the games have home and away the other way round
   than the box score, which lists the visiting team first; so do some games of
   2025. ESPN sides with the box score in nearly all of the D1 games of 2015 to
