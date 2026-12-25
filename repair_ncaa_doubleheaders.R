@@ -1,6 +1,6 @@
 # Repairs doubleheaders whose scores are paired wrongly in the published NCAA
-# scoreboards: four rows for two games (every away score with
-# every home score, or each result twice), or two rows with the scores mixed up.
+# scoreboards: four rows for two games (every away score with every home score,
+# or each result twice), three of those rows, or two rows with mixed-up scores.
 # It uses only files that are already in data/, never scrapes and never writes to
 # data/: the scoreboards that change and a list of rows (doubleheaders.csv) go to
 # the empty folder you name.
@@ -16,13 +16,19 @@
 #     listed score of either team;
 #   * the box scores are complete for that scoreboard: they match it in 99% of
 #     the days with one game (D1 2012 fails, with 26%; so do D3 2021 and all of 2025).
-# A doubleheader is two or four rows with the same date, away and home team.
-# Days with another number of rows stay and are not listed. Most days with three
-# rows are two games and a row that repeats one of them or shows a score that
-# never happened; a few are three real games. Days on which the teams swap sides
-# also stay, unless one side alone fits the above.
-# doubleheaders.csv lists every four-row day, and the two-row days on which a box
-# score disagrees with the scoreboard, with the reason if they are left alone.
+# A doubleheader is two to four rows with the same date, away and home team.
+# Three rows can be three real games. With three box scores they stay. A real
+# third game without a box score would be dropped by mistake only if its score is
+# made up of the other two games' scores. That is rare but possible: hiding one
+# box score of the 13 days that have three makes it so in 8 of 39 cases. From 2013
+# to 2018, 131 of the 132 three-row days with two box scores fit the pattern and
+# one does not, so about 0.3 mistakes are to be expected in those 131. Later
+# seasons hardly ever double games, so there three rows always stay.
+# Days with more rows stay and are not listed, and so do days on which the teams
+# swap sides, unless one side alone fits the above.
+# doubleheaders.csv lists every day with three or four rows, and the two-row days
+# on which a box score disagrees with the scoreboard, with the reason if they are
+# left alone.
 #
 # Running it again on repaired files changes nothing.
 
@@ -38,8 +44,9 @@ runs_allowed <- function(box) {
 
 # board: one scoreboard. runs: box_runs() of the season, all divisions.
 # allowed: runs_allowed() of the season. known: every id in a box score or
-# play-by-play file. Returns the rows of every four-row day and of the two-row
-# days that disagree with a box score: row number i, action, box score's runs.
+# play-by-play file. Returns the rows of every day with three or four rows and of
+# the two-row days that disagree with a box score: row number i, action, box
+# score's runs.
 settle_doubleheaders <- function(board, runs, allowed, known) {
   d <- as.data.table(board)[, .(i = .I, game_id = as.character(game_id), day = game_date, away = away_team, home = home_team,
                                 away_runs = as.numeric(away_team_runs), home_runs = as.numeric(home_team_runs))]
@@ -52,7 +59,7 @@ settle_doubleheaders <- function(board, runs, allowed, known) {
   d[, agrees := has & (away_runs == box_away & home_runs == box_home) %in% TRUE]
   complete <- d[n == 1 & has, .N > 0 && mean(agrees) >= 0.99]
 
-  d[, look := n == 4 | (n == 2 & any(has & !agrees)), by = .(day, away, home)]
+  d[, look := n %in% 3:4 | (n == 2 & any(has & !agrees)), by = .(day, away, home)]
   d <- d[(look)]
   if (!nrow(d)) return(d[, .(i, game_id, day, away, home, away_runs, home_runs, box_away, box_home, rows = n, action = character())])
 
@@ -66,6 +73,7 @@ settle_doubleheaders <- function(board, runs, allowed, known) {
     else if (anyDuplicated(game_id)) "left: an id is listed twice"
     else if (!two) paste("left: ids with a box score:", sum(has))
     else if (!used) "left: the box scores do not fit the listed scores"
+    else if (n[1] == 3 && as.integer(substr(day, 7, 10)) > 2018) "left: three rows after 2018 can be three games"
     else if (any(game_id[!has] %in% known)) "left: an id to drop is in another file"
     else if (clash) "left: batters and pitchers disagree"
     else fifelse(!has, "drop", fifelse(agrees, "keep", "correct"))

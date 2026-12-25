@@ -27,6 +27,9 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   - `repair_ncaa_doubleheaders.R` — the same for doubleheaders whose scores
     are paired wrongly. The hitting box scores decide; what they
     can't settle stays as it is; its header says what `doubleheaders.csv` lists.
+  - `repair_ncaa_2018_sides.R` — puts home and away right on the 2018 scoreboards,
+    game by game, from the order of the teams in the hitting box score. Run it
+    after the doubleheader repair, with the same output folder.
   - `get_current_season_ncaa_playerbox.R` — hitting + pitching box scores,
     writes `d{1,2,3}_{hitting,pitching}_box_scores_{year}.RDS`.
   - `get_past_espn_scoreboards.R`, `get_current_season_espn_scoreboard.R` — ESPN.
@@ -70,16 +73,24 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   410 stored as four rows, which the files here can't settle (2012's box scores
   are incomplete; the others lack one, except six that the repair script can
   settle but that are not published yet); about 190 days of 2013 to 2018 with
-  three rows, most of them two games and a repeat or a score that never happened;
+  three rows, most of them two games and a repeat or a score that never happened
+  (the script can settle 131 of them, not published yet);
   and about 35 two-row days that disagree with a box score. 2012 can't be checked.
-- The 2018 scoreboards look swapped, home for away, in all three divisions (the
-  "home" team won 43 to 45% of the games). Each team still has its
-  own runs, except next to a moved name (see the rows without a home team).
+- The 2018 scoreboards show home and away swapped in most games, in all three
+  divisions, but not in all: about 21,000 are swapped and about 600 are right, so
+  don't turn the whole file round. About 800 more can't be judged from the files
+  here. `repair_ncaa_2018_sides.R` turns the proven ones; its result is not
+  published yet. Each team still has its own runs, except next to a moved name
+  (see the rows without a home team).
+- In 2015 to 2017, 2 to 3% of the games have home and away the other way round
+  than the box score, which lists the visiting team first. ESPN sides with the
+  box score in nearly all of the D1 games it covers. Not repaired.
 
 ## Tests
 
 Offline, from the repo root: `Rscript tests/test_repair_ncaa_files.R`,
-`Rscript tests/test_repair_ncaa_doubleheaders.R` and
+`Rscript tests/test_repair_ncaa_doubleheaders.R`,
+`Rscript tests/test_repair_ncaa_2018_sides.R` and
 `Rscript tests/test_get_current_season_ncaa_pbp.R`. No workflow runs them.
 
 ## CI

@@ -35,7 +35,13 @@ board <- rbind(single,
   rbind(row(320, "Late", 1, "Home", 2), row(321, "Late", 4, "Home", 3)),     # one box score is short a run
   rbind(row(340, "Doubt", 10, "Home", 3), row(341, "Doubt", 2, "Home", 0)),  # swapped, but the pitchers back the listed score
   rbind(row(350, "Away", 1, "Side", 2), row(351, "Side", 4, "Away", 3)),     # the teams swap sides: two separate days
-  rbind(row(330, "Three", 1, "Home", 2), row(331, "Three", 4, "Home", 3), row(332, "Three", 1, "Home", 3)))
+  rbind(row(330, "Three", 1, "Home", 2), row(331, "Three", 4, "Home", 3), row(332, "Three", 1, "Home", 3)),        # two games and a score that never happened
+  rbind(row(500, "Repeat", 7, "Home", 8), row(501, "Repeat", 7, "Home", 8), row(502, "Repeat", 0, "Home", 2)),     # two games, one of them twice
+  rbind(row(510, "Crossed", 1, "Home", 2), row(511, "Crossed", 4, "Home", 2), row(512, "Crossed", 4, "Home", 3)),  # played 1-3 and 4-2
+  rbind(row(520, "Real", 1, "Home", 2), row(521, "Real", 4, "Home", 3), row(522, "Real", 4, "Home", 2)),           # three box scores
+  rbind(row(530, "Lost", 1, "Home", 2), row(531, "Lost", 4, "Home", 3), row(532, "Lost", 6, "Home", 2)),           # a real third game without a box score
+  rbind(row(540, "OneBox", 1, "Home", 2), row(541, "OneBox", 4, "Home", 3), row(542, "OneBox", 1, "Home", 3)),
+  rbind(row(550, "Later", 1, "Home", 2, "02/08/2022"), row(551, "Later", 4, "Home", 3, "02/08/2022"), row(552, "Later", 1, "Home", 2, "02/08/2022")))
 boxes <- rbind(single_box,
   box(202, "Pair", 4, "Cross", 3), box(203, "Cross", 0, "Pair", 10),
   box(210, "One", 0, "Box", 10),
@@ -54,7 +60,13 @@ boxes <- rbind(single_box,
   box(300, "Swap", 10, "Home", 0), box(301, "Swap", 2, "Home", 3),
   box(310, "Fine", 1, "Home", 2), box(311, "Fine", 4, "Home", 3),
   box(320, "Late", 1, "Home", 2), box(321, "Late", 4, "Home", 2),
-  box(330, "Three", 1, "Home", 2), box(331, "Three", 4, "Home", 3))
+  box(330, "Three", 1, "Home", 2), box(331, "Three", 4, "Home", 3),
+  box(501, "Repeat", 7, "Home", 8), box(502, "Repeat", 0, "Home", 2),
+  box(510, "Crossed", 1, "Home", 3), box(512, "Crossed", 4, "Home", 2),
+  box(520, "Real", 1, "Home", 2), box(521, "Real", 4, "Home", 3), box(522, "Real", 4, "Home", 2),
+  box(530, "Lost", 1, "Home", 2), box(531, "Lost", 4, "Home", 3),
+  box(540, "OneBox", 1, "Home", 2),
+  box(550, "Later", 1, "Home", 2), box(551, "Later", 4, "Home", 3))
 boxes <- rbind(boxes, boxes[boxes$game_id == "202", ]) # repeated rows, as in some files
 
 known <- c(boxes$game_id, "243", "413")
@@ -70,13 +82,16 @@ stopifnot(
   # Two rows get their own scores back
   identical(score(c("300", "301")), c("10-0", "2-3")),
   # Everything else stays, and four-row days say why
-  !any(c("422", "423") %in% fixed$game_id), nrow(fixed) == nrow(board) - 6, identical(names(fixed), names(board)), identical(sapply(fixed, class), sapply(board, class)),
+  !any(c("422", "423") %in% fixed$game_id), nrow(fixed) == nrow(board) - 9,
+  # Three rows: the row without a box score goes, if the other two games make it up
+  !any(c("332", "500", "511") %in% fixed$game_id), identical(score(c("501", "502", "510", "512")), c("7-8", "0-2", "1-3", "4-2")),
+  all(grepl("box score: 3", settled[game_id %in% 520:522, action])), grepl("do not fit", action("532")), grepl("box score: 1", action("542")), grepl("after 2018", action("552")), identical(names(fixed), names(board)), identical(sapply(fixed, class), sapply(board, class)),
   grepl("ids with a box score: 1", action("210")), grepl("do not fit", action("220")), grepl("do not fit", action("230")), grepl("do not fit", action("270")),
   grepl("another file", action("240")), grepl("another file", action("410")), grepl("pitchers disagree", action("250")), grepl("pitchers disagree", action("400")),
   grepl("listed twice", action("282")), grepl("ids with a box score: 0", action("290")),
   # Two-row days are listed only if a box score disagrees
   grepl("do not fit", action("320")), grepl("pitchers disagree", action("340")),
-  !any(c("310", "330", "350", "351") %in% settled$game_id))
+  !any(c("310", "350", "351") %in% settled$game_id))
 same <- !board$game_id %in% settled[action %in% c("drop", "correct"), game_id]
 stopifnot(isTRUE(all.equal(board[same, ], fixed[fixed$game_id %in% board$game_id[same], ], check.attributes = FALSE)))
 
@@ -87,7 +102,7 @@ stopifnot(!any(again$action %in% c("drop", "correct")))
 # A season whose box scores miss runs is left alone; one without pitchers' runs is still repaired
 short <- boxes; short$r[short$game_id %in% as.character(1:2)] <- 0 # 98% match
 left <- settle_doubleheaders(board, box_runs(short), runs_allowed(short), known)
-stopifnot(all(grepl("incomplete", left$action)), nrow(left) == 58)
+stopifnot(all(grepl("incomplete", left$action)), nrow(left) == 79)
 no_pitch <- settle_doubleheaders(board, box_runs(boxes), runs_allowed(boxes[c("game_id", "team", "opponent", "r")]), known)
 stopifnot(no_pitch[game_id == "202", action] %in% c("keep", "correct"), no_pitch[game_id == "250", action] %in% c("keep", "correct"))
 
