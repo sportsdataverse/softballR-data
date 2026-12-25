@@ -15,10 +15,15 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   `ncaa_team_info.RDS`.
 - Root `*.R` — build/refresh scripts (NOT a package; no `R/` dir, DESCRIPTION,
   or NAMESPACE):
-  - `get_current_season_ncaa_scoreboard.R` — scrapes `stats.ncaa.org`
-    livestream scoreboards for D1/D2/D3, writes `ncaa_scoreboard*_{year}.RDS`.
-  - `get_current_season_ncaa_pbp.R` — appends new games' PBP, writes
-    `d{1,2,3}_ncaa_pbp_{year}.RDS`.
+  - `get_current_season_ncaa_scoreboard.R` — D1/D2/D3 scoreboards through
+    `softballR::ncaa_softball_season_scoreboard()`, writes
+    `ncaa_scoreboard*_{year}.RDS`.
+  - `get_current_season_ncaa_pbp.R` — appends new games' PBP, read with
+    `softballR::ncaa_softball_pbp()`, to `d{1,2,3}_ncaa_pbp_{year}.RDS`. It stops
+    if the season has no file yet: a first capture is a large scrape to plan.
+  - `repair_ncaa_files.R` — repairs known faults in the published scoreboards and
+    2021-2023 PBP from files in `data/` alone. It writes to a folder you name,
+    never to `data/`; copying the result into `data/` on `main` publishes it.
   - `get_current_season_ncaa_playerbox.R` — hitting + pitching box scores,
     writes `d{1,2,3}_{hitting,pitching}_box_scores_{year}.RDS`.
   - `get_past_espn_scoreboards.R`, `get_current_season_espn_scoreboard.R` — ESPN.
@@ -32,16 +37,37 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   `main` branch — there is **no release/tag mechanism**. `softballR`'s `load_*`
   functions read them via raw GitHub blob URLs
   (`github.com/sportsdataverse/softballR-data/.../data/<file>.RDS?raw=true`).
-  Some build scripts still use the old `tmking2002` path, which redirects.
+  Use only the `sportsdataverse` path; the old `tmking2002` one redirects.
 - **Refresh is incremental:** scripts pull the existing `.RDS` from GitHub, find
   the most-recent game already present, scrape only newer games, `rbind`, and
   re-`saveRDS`.
 - Committing data to git is the intended SportsDataverse pattern — do not warn
   about repo size.
 
+## Reading the 2021-2023 play-by-play
+
+- `3a` in `events` is the page's own separator between clauses, the hex code of
+  ":" ("singled to right field3a Jennings advanced to third"). It is in the
+  source, so it stays.
+- `away_team_runs` belongs to the team that bats first, `home_team_runs` to the
+  other. The scoreboard's home team bats first in a few games, so match a game to
+  the scoreboard by team name, not by column.
+- After `repair_ncaa_files.R`, a blank score (`NA`) means the page's score could
+  not be used: it counted plays, or stayed 0-0 while runs scored.
+- The scraper of the time dropped steals and runs listed on their own row, so in
+  some games the last score is below the scoreboard's. The files can't show
+  where those runs belong; `changes.csv` from the repair lists the games.
+- A team from outside the NCAA has no id or logo on the scoreboard (`NA`).
+
+## Tests
+
+Offline, from the repo root: `Rscript tests/test_repair_ncaa_files.R` and
+`Rscript tests/test_get_current_season_ncaa_pbp.R`. No workflow runs them.
+
 ## CI
 
-Three GitHub Actions cron workflows (`.github/workflows/`), all on
+Three GitHub Actions cron workflows (`.github/workflows/`), switched off in GitHub
+as of December 2026 (check with `gh workflow list --all`), all on
 `macOS-latest` with `r-lib/actions/setup-r`, scheduled daily and also
 `workflow_dispatch`:
 
