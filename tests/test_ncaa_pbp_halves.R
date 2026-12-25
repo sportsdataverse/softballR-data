@@ -43,4 +43,9 @@ for (away in c("Visitors", "South")) {
     identical(x$play_id, c("99_1_1_1", "99_1_1_2")))
 }
 
+# A header line that passes the filter takes row 1 of the top half, as it does in
+# the published files
+x <- parse_page(list(rbind(c("A. One walked.", "0-0", ""), c("", "0-0", "H. One walked."))), "South")
+stopifnot(identical(x$play_id, c("99_1_0_2", "99_1_1_1")))
+
 cat("ok\n")
