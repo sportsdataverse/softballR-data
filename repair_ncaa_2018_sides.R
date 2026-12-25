@@ -1,13 +1,6 @@
 # Puts home and away right on the published NCAA scoreboards of 2018. In that
 # season nearly every game shows the home team in the away columns and the other
-# way round. The script uses only files that are already in data/, never scrapes
-# and never writes to data/: the scoreboards that change and a list of all games
-# (sides_2018.csv) go to the folder you name.
-#
-#   Rscript repair_ncaa_2018_sides.R <output folder>
-#
-# To repair the doubleheaders too, run repair_ncaa_doubleheaders.R first with the
-# same folder: a scoreboard that is already there is used instead of data/'s.
+# way round. repair_ncaa_doubleheaders.R uses these functions; run that script.
 #
 # The hitting box score lists the visiting team first. A game is turned round
 # (names, ids, logos and runs together) only if all of this holds; anything else
@@ -18,9 +11,8 @@
 #   * the day does not list the two teams three times or more, unless every one of
 #     those rows can be judged: the doubleheader repair needs them together.
 # Games without a box score stay: in some of them the runs are next to the wrong
-# team, and nothing in data/ says in which.
-#
-# Running it again on repaired files changes nothing.
+# team, and nothing in data/ says in which. So on about 80 days with two games one row is
+# turned and the other is not, although both were probably listed the same way.
 
 source("repair_ncaa_files.R") # box_runs()
 
@@ -39,7 +31,9 @@ judge_sides <- function(board, runs, outs) {
   d <- runs[d, on = "game_id"]
   d[outs, on = .(game_id, away = team), away_outs := i.outs]
   d[outs, on = .(game_id, home = team), home_outs := i.outs]
-  # One matching name is enough: some teams have another name in the box score
+  # Some teams have another name in the box score: use the known ones, and then one
+  # matching name is enough
+  d[, `:=`(t1 = as_on_board(t1, away, home), t2 = as_on_board(t2, away, home))]
   d[, `:=`(as_listed = (t1 == away | t2 == home) %in% TRUE, turned = (t1 == home | t2 == away) %in% TRUE)]
   d[, action := fcase(
     is.na(away) | is.na(home) | (away == home) %in% TRUE, "left: a team is missing",
@@ -62,28 +56,4 @@ turn_sides <- function(board, judged) {
   home <- sub("^away_", "home_", away)
   board[turn, c(away, home)] <- board[turn, c(home, away)]
   board
-}
-
-main_sides <- function(out, data = "data") {
-  if (normalizePath(out, mustWork = FALSE) == normalizePath(data)) stop("The output folder can't be data/")
-  dir.create(out, showWarnings = FALSE, recursive = TRUE)
-  read <- function(pattern) lapply(list.files(data, pattern, full.names = TRUE), readRDS)
-  runs <- unique(rbindlist(lapply(read("^[dD][123]_hitting_box_scores_2018\\.RDS$"), box_runs)), by = "game_id")
-  outs <- unique(rbindlist(lapply(read("^[dD][123]_pitching_box_scores_2018\\.RDS$"), outs_pitched)), by = c("game_id", "team"))
-  rows <- list()
-  for (name in list.files(data, "^ncaa_scoreboard_(D[23]_)?2018\\.RDS$")) {
-    built <- file.path(out, name)
-    board <- readRDS(if (file.exists(built)) built else file.path(data, name))
-    judged <- judge_sides(board, runs, outs)
-    rows[[name]] <- cbind(file = name, judged[, -"i"])
-    n <- judged[, sum(action == "turn")]
-    message(name, ": ", n, " games turned round, ", judged[, sum(action == "right")], " already right, ", judged[, sum(grepl("^left", action))], " left")
-    if (n) saveRDS(turn_sides(board, judged), built)
-  }
-  fwrite(rbindlist(rows), file.path(out, "sides_2018.csv"))
-}
-
-if (sys.nframe() == 0) {
-  if (length(args) != 1) stop("Usage: Rscript repair_ncaa_2018_sides.R <output folder>")
-  main_sides(args)
 }

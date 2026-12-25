@@ -1,9 +1,11 @@
 # Repairs doubleheaders whose scores are paired wrongly in the published NCAA
 # scoreboards: four rows for two games (every away score with every home score,
 # or each result twice), three of those rows, or two rows with mixed-up scores.
+# On the 2018 scoreboards it also puts home and away right, by the rules in
+# repair_ncaa_2018_sides.R.
 # It uses only files that are already in data/, never scrapes and never writes to
-# data/: the scoreboards that change and a list of rows (doubleheaders.csv) go to
-# the empty folder you name.
+# data/: the scoreboards that change and lists of rows (doubleheaders.csv and
+# sides_2018.csv) go to the empty folder you name.
 #
 #   Rscript repair_ncaa_doubleheaders.R <output folder>
 #
@@ -19,11 +21,11 @@
 # A doubleheader is two to four rows with the same date, away and home team.
 # Three rows can be three real games. With three box scores they stay. A real
 # third game without a box score would be dropped by mistake only if its score is
-# made up of the other two games' scores. That is rare but possible: hiding one
-# box score of the 13 days that have three makes it so in 8 of 39 cases. From 2013
-# to 2018, 131 of the 132 three-row days with two box scores fit the pattern and
-# one does not, so about 0.3 mistakes are to be expected in those 131. Later
-# seasons hardly ever double games, so there three rows always stay.
+# made up of the other two games' scores. From 2013 to 2018, 131 of the 132 days
+# with two box scores fit that pattern. On the 9 days with three different games in
+# the box scores, hiding one of them never makes the day fit (27 cases), so a
+# mistake is unlikely, but it can't be ruled out. Later seasons hardly ever double
+# games, so there three rows always stay.
 # Days with more rows stay and are not listed, and so do days on which the teams
 # swap sides, unless one side alone fits the above.
 # doubleheaders.csv lists every day with three or four rows, and the two-row days
@@ -32,7 +34,7 @@
 #
 # Running it again on repaired files changes nothing.
 
-source("repair_ncaa_files.R") # box_runs()
+source("repair_ncaa_2018_sides.R") # box_runs()
 
 # Runs allowed by each team's pitchers. Only some hitting files have them (r_2).
 runs_allowed <- function(box) {
@@ -92,6 +94,33 @@ repair_doubleheaders <- function(board, settled) {
   board
 }
 
+# Everything for one scoreboard. outs: outs_pitched() for a 2018 scoreboard, else
+# NULL. Turning a game can bring the rows of a doubleheader together that were
+# listed both ways round, and a corrected score can prove a game's sides, so the
+# steps repeat until nothing changes.
+repair_board <- function(board, runs, allowed, known, outs = NULL) {
+  settled <- sides <- list()
+  for (pass in 1:10) {
+    now <- settle_doubleheaders(board, runs, allowed, known)
+    board <- repair_doubleheaders(board, now)
+    dropped <- now[, sum(action == "drop")]
+    # The first pass lists all it looked at, a later one only what it changed
+    if (pass > 1) now <- now[paste(day, away, home) %in% now[action %in% c("drop", "correct"), paste(day, away, home)]]
+    changed <- dropped + now[, sum(action == "correct")]
+    settled[[pass]] <- now[, .(pass = rep(pass, .N), game_id, day, away, home, away_runs, home_runs, box_away, box_home, rows, action)]
+    if (!is.null(outs)) {
+      judged <- judge_sides(board, runs, outs)
+      board <- turn_sides(board, judged)
+      changed <- changed + judged[, sum(action == "turn")]
+      if (pass > 1) judged <- judged[action == "turn"]
+      sides[[pass]] <- judged[, -"i"][, pass := rep(pass, .N)]
+    }
+    if (!changed) break
+  }
+  if (changed) stop("The repairs do not settle")
+  list(board = board, settled = rbindlist(settled), sides = rbindlist(sides))
+}
+
 main_doubleheaders <- function(out, data = "data") {
   if (normalizePath(out, mustWork = FALSE) == normalizePath(data)) stop("The output folder can't be data/")
   if (length(list.files(out))) stop("The output folder must be empty")
@@ -100,22 +129,24 @@ main_doubleheaders <- function(out, data = "data") {
   boards <- list.files(data, "^ncaa_scoreboard_(D[23]_)?\\d{4}\\.RDS$")
   seasons <- sub(".*_(\\d{4})\\.RDS", "\\1", boards)
   known <- unique(unlist(lapply(list.files(data, "^[dD][123]_.*(box_scores|pbp)_\\d{4}\\.RDS$"), function(f) as.character(unique(read(f)$game_id)))))
-  rows <- list()
+  settled <- sides <- list()
   for (season in unique(seasons)) {
     hitting <- lapply(list.files(data, sprintf("^[dD][123]_hitting_box_scores_%s\\.RDS$", season)), read)
     if (!length(hitting)) next
     runs <- unique(rbindlist(lapply(hitting, box_runs)), by = "game_id")
     allowed <- unique(rbindlist(lapply(hitting, runs_allowed)), by = c("game_id", "team"))
+    outs <- if (season == "2018") unique(rbindlist(lapply(list.files(data, "^[dD][123]_pitching_box_scores_2018\\.RDS$"), function(f) outs_pitched(read(f)))), by = c("game_id", "team"))
     for (name in boards[seasons == season]) {
-      board <- read(name)
-      settled <- settle_doubleheaders(board, runs, allowed, known)
-      rows[[name]] <- cbind(file = rep(name, nrow(settled)), settled[, -"i"])
-      n <- settled[, table(factor(action, c("drop", "correct")))]
-      message(name, ": ", n[["drop"]], " rows dropped, ", n[["correct"]], " scores corrected")
-      if (sum(n)) saveRDS(repair_doubleheaders(board, settled), file.path(out, name))
+      fixed <- repair_board(read(name), runs, allowed, known, outs)
+      settled[[name]] <- cbind(file = rep(name, nrow(fixed$settled)), fixed$settled)
+      if (!is.null(outs)) sides[[name]] <- cbind(file = name, fixed$sides)
+      n <- c(sum(fixed$settled$action == "drop"), sum(fixed$settled$action == "correct"), sum(fixed$sides$action == "turn"))
+      message(name, ": ", n[1], " rows dropped, ", n[2], " scores corrected, ", n[3], " games turned round")
+      if (sum(n)) saveRDS(fixed$board, file.path(out, name))
     }
   }
-  fwrite(rbindlist(rows), file.path(out, "doubleheaders.csv"))
+  fwrite(rbindlist(settled), file.path(out, "doubleheaders.csv"))
+  if (length(sides)) fwrite(rbindlist(sides), file.path(out, "sides_2018.csv"))
 }
 
 if (sys.nframe() == 0) {

@@ -27,9 +27,9 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   - `repair_ncaa_doubleheaders.R` — the same for doubleheaders whose scores
     are paired wrongly. The hitting box scores decide; what they
     can't settle stays as it is; its header says what `doubleheaders.csv` lists.
-  - `repair_ncaa_2018_sides.R` — puts home and away right on the 2018 scoreboards,
-    game by game, from the order of the teams in the hitting box score. Run it
-    after the doubleheader repair, with the same output folder.
+  - `repair_ncaa_2018_sides.R` — functions that put home and away right on the 2018
+    scoreboards, game by game, from the order of the teams in the hitting box
+    score. The doubleheader script runs them.
   - `get_current_season_ncaa_playerbox.R` — hitting + pitching box scores,
     writes `d{1,2,3}_{hitting,pitching}_box_scores_{year}.RDS`.
   - `get_past_espn_scoreboards.R`, `get_current_season_espn_scoreboard.R` — ESPN.
@@ -79,12 +79,16 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
 - The 2018 scoreboards show home and away swapped in most games, in all three
   divisions, but not in all: about 21,000 are swapped and about 600 are right, so
   don't turn the whole file round. About 800 more can't be judged from the files
-  here. `repair_ncaa_2018_sides.R` turns the proven ones; its result is not
+  here. The doubleheader script turns the proven ones; its result is not
   published yet. Each team still has its own runs, except next to a moved name
   (see the rows without a home team).
-- In 2015 to 2017, 2 to 3% of the games have home and away the other way round
-  than the box score, which lists the visiting team first. ESPN sides with the
-  box score in nearly all of the D1 games it covers. Not repaired.
+- In 2012 to 2017, 2 to 4% of the games have home and away the other way round
+  than the box score, which lists the visiting team first; so do some games of
+  2025. ESPN sides with the box score in nearly all of the D1 games of 2015 to
+  2017 it covers. Not repaired.
+- One game listed twice, under two ids: Saint Louis and La Salle on April 2, 2016
+  (375383 and 375434), besides the pairs in `second_copies` in
+  `repair_ncaa_files.R`. Both rows stay on the scoreboard.
 
 ## Tests
 
