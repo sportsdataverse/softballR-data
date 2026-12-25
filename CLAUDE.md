@@ -70,8 +70,8 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   410 stored as four rows, which the files here can't settle (2012's box scores
   are incomplete; the others lack one, except six that the repair script can
   settle but that are not published yet); about 190 days of 2013 to 2018 with
-  three rows, most of them two games and a score that never happened; and about
-  35 two-row days that disagree with a box score. 2012 can't be checked.
+  three rows, most of them two games and a repeat or a score that never happened;
+  and about 35 two-row days that disagree with a box score. 2012 can't be checked.
 - The 2018 scoreboards look swapped, home for away, in all three divisions (the
   "home" team won 43 to 45% of the games). Each team still has its own runs.
 

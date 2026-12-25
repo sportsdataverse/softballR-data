@@ -18,8 +18,9 @@
 #     the days with one game (D1 2012 fails, with 26%; so do D3 2021 and all of 2025).
 # A doubleheader is two or four rows with the same date, away and home team.
 # Days with another number of rows stay and are not listed. Most days with three
-# rows are two games and a score that never happened; a few are three real games.
-# So do days on which the teams swap sides, unless one side alone fits the above.
+# rows are two games and a row that repeats one of them or shows a score that
+# never happened; a few are three real games. Days on which the teams swap sides
+# also stay, unless one side alone fits the above.
 # doubleheaders.csv lists every four-row day, and the two-row days on which a box
 # score disagrees with the scoreboard, with the reason if they are left alone.
 #
