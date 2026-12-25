@@ -14,9 +14,13 @@
 #   * the ids to drop are in no box score or play-by-play file at all;
 #   * the pitchers' runs allowed, where a file has them, do not point to another
 #     of the listed scores;
-#   * the season's box scores are complete: they match the scoreboard in 99% of
-#     the days with one game (2012 fails: 26%).
-# Days with three rows stay too: some are three real games.
+#   * the box scores are complete for that scoreboard: they match it in 99% of
+#     the days with one game (2012 fails, with 26%, and so do D3 2021 and 2025).
+# A doubleheader is two or four rows with the same date, away and home team.
+# Days with another number of rows stay: some of three rows are three real games.
+# So do days on which the teams swap sides, unless one side alone fits the above.
+# doubleheaders.csv lists every four-row day, and the two-row days on which a box
+# score disagrees with the scoreboard, with the reason if they are left alone.
 #
 # Running it again on repaired files changes nothing.
 
@@ -31,8 +35,8 @@ runs_allowed <- function(box) {
 
 # board: one scoreboard. runs: box_runs() of the season, all divisions.
 # allowed: runs_allowed() of the season. known: every id in a box score or
-# play-by-play file. Returns the rows of the doubleheaders that change or, with
-# four rows, can't be settled: row number i, action, and the box score's runs.
+# play-by-play file. Returns the rows of every four-row day and of the two-row
+# days that disagree with a box score: row number i, action, box score's runs.
 settle_doubleheaders <- function(board, runs, allowed, known) {
   d <- as.data.table(board)[, .(i = .I, game_id = as.character(game_id), day = game_date, away = away_team, home = home_team,
                                 away_runs = as.numeric(away_team_runs), home_runs = as.numeric(home_team_runs))]
@@ -45,7 +49,7 @@ settle_doubleheaders <- function(board, runs, allowed, known) {
   d[, agrees := has & (away_runs == box_away & home_runs == box_home) %in% TRUE]
   complete <- d[n == 1 & has, .N > 0 && mean(agrees) >= 0.99]
 
-  d[, look := n == 4 | (n == 2 & all(has) & !all(agrees)), by = .(day, away, home)]
+  d[, look := n == 4 | (n == 2 & any(has & !agrees)), by = .(day, away, home)]
   d <- d[(look)]
   if (!nrow(d)) return(d[, .(i, game_id, day, away, home, away_runs, home_runs, box_away, box_home, rows = n, action = character())])
 
@@ -57,14 +61,13 @@ settle_doubleheaders <- function(board, runs, allowed, known) {
     pitch <- paste(pitch_away, pitch_home)
     clash <- any(has & pitch != paste(box_away, box_home) & pitch %in% paste(away_runs, home_runs))
     if (!complete) "left: the season's box scores are incomplete"
+    else if (anyDuplicated(game_id)) "left: an id is listed twice"
     else if (!two) paste("left: ids with a box score:", sum(has))
     else if (!used) "left: the box scores do not fit the listed scores"
     else if (any(game_id[!has] %in% known)) "left: an id to drop is in another file"
     else if (clash) "left: batters and pitchers disagree"
     else fifelse(!has, "drop", fifelse(agrees, "keep", "correct"))
   }, by = .(day, away, home)]
-  # Two rows that can't be settled are not listed: nothing shows they are wrong
-  d <- d[n == 4 | action %in% c("keep", "correct")]
   d[order(i), .(i, game_id, day, away, home, away_runs, home_runs, box_away, box_home, rows = n, action)]
 }
 
@@ -75,6 +78,7 @@ repair_doubleheaders <- function(board, settled) {
   board$home_team_runs[fix$i] <- as_type(fix$box_home, board$home_team_runs)
   drop <- settled[action == "drop", i]
   if (length(drop)) board <- board[-drop, ]
+  rownames(board) <- NULL
   board
 }
 

@@ -24,10 +24,14 @@ board <- rbind(single,
   four(270, "Half", "Used"),                                      # two box scores that leave only the away 0 unused
   four(240, "Known", "Id"),                                       # an id to drop has plays
   four(250, "Clash", "Pitch"),                                    # pitchers point to another listed score
+  transform(four(280, "Repeated", "Row", a = c(3, 3), h = c(4, 4)), game_id = c("280", "280", "282", "283")),   # one box score, on an id listed twice
+  four(290, "No", "Boxes"),
   four(260, "Twice", "Shutout", a = c(5, 5), h = c(0, 2)),        # one side scored the same in both games
   rbind(row(300, "Swap", 10, "Home", 3), row(301, "Swap", 2, "Home", 0)),    # played 10-0 and 2-3
   rbind(row(310, "Fine", 1, "Home", 2), row(311, "Fine", 4, "Home", 3)),
   rbind(row(320, "Late", 1, "Home", 2), row(321, "Late", 4, "Home", 3)),     # one box score is short a run
+  rbind(row(340, "Doubt", 10, "Home", 3), row(341, "Doubt", 2, "Home", 0)),  # swapped, but the pitchers back the listed score
+  rbind(row(350, "Away", 1, "Side", 2), row(351, "Side", 4, "Away", 3)),     # the teams swap sides: two separate days
   rbind(row(330, "Three", 1, "Home", 2), row(331, "Three", 4, "Home", 3), row(332, "Three", 1, "Home", 3)))
 boxes <- rbind(single_box,
   box(202, "Pair", 4, "Cross", 3), box(203, "Cross", 0, "Pair", 10),
@@ -37,6 +41,9 @@ boxes <- rbind(single_box,
   box(270, "Half", 3, "Used", 4), box(271, "Half", 3, "Used", 10),
   box(240, "Known", 3, "Id", 4), box(241, "Known", 0, "Id", 10),
   box(250, "Clash", 3, "Pitch", 4, p1 = 10), box(251, "Clash", 0, "Pitch", 10),
+  box(280, "Repeated", 3, "Row", 4),
+  box(340, "Doubt", 10, "Home", 0, p1 = 3), box(341, "Doubt", 2, "Home", 3),
+  box(350, "Away", 1, "Side", 2), box(351, "Side", 4, "Away", 3),
   box(262, "Twice", 5, "Shutout", 0), box(263, "Twice", 5, "Shutout", 2),
   box(300, "Swap", 10, "Home", 0), box(301, "Swap", 2, "Home", 3),
   box(310, "Fine", 1, "Home", 2), box(311, "Fine", 4, "Home", 3),
@@ -60,7 +67,10 @@ stopifnot(
   nrow(fixed) == nrow(board) - 4, identical(names(fixed), names(board)), identical(sapply(fixed, class), sapply(board, class)),
   grepl("ids with a box score: 1", action("210")), grepl("do not fit", action("220")), grepl("do not fit", action("230")), grepl("do not fit", action("270")),
   grepl("another file", action("240")), grepl("pitchers disagree", action("250")),
-  !any(c("310", "320", "330") %in% settled$game_id))
+  grepl("listed twice", action("282")), grepl("ids with a box score: 0", action("290")),
+  # Two-row days are listed only if a box score disagrees
+  grepl("do not fit", action("320")), grepl("pitchers disagree", action("340")),
+  !any(c("310", "330", "350", "351") %in% settled$game_id))
 same <- !board$game_id %in% settled[action %in% c("drop", "correct"), game_id]
 stopifnot(isTRUE(all.equal(board[same, ], fixed[fixed$game_id %in% board$game_id[same], ], check.attributes = FALSE)))
 
@@ -69,10 +79,22 @@ again <- settle_doubleheaders(fixed, box_runs(boxes), runs_allowed(boxes), known
 stopifnot(!any(again$action %in% c("drop", "correct")))
 
 # A season whose box scores miss runs is left alone; one without pitchers' runs is still repaired
-short <- boxes; short$r[short$game_id %in% as.character(1:5)] <- 0
+short <- boxes; short$r[short$game_id %in% as.character(1:2)] <- 0 # 98% match
 left <- settle_doubleheaders(board, box_runs(short), runs_allowed(short), known)
-stopifnot(all(grepl("incomplete", left$action)), nrow(left) == 32)
+stopifnot(all(grepl("incomplete", left$action)), nrow(left) == 46)
 no_pitch <- settle_doubleheaders(board, box_runs(boxes), runs_allowed(boxes[c("game_id", "team", "opponent", "r")]), known)
 stopifnot(no_pitch[game_id == "202", action] %in% c("keep", "correct"), no_pitch[game_id == "250", action] %in% c("keep", "correct"))
+
+# The whole run: only the scoreboard that changes is written, and data/ stays as it is
+data <- file.path(tempdir(), "data"); out <- file.path(tempdir(), "out"); dir.create(data)
+saveRDS(board, file.path(data, "ncaa_scoreboard_2014.RDS")); saveRDS(single, file.path(data, "ncaa_scoreboard_D2_2014.RDS"))
+saveRDS(boxes, file.path(data, "d1_hitting_box_scores_2014.RDS")); saveRDS(data.frame(game_id = "243"), file.path(data, "D1_pitching_box_scores_2014.RDS"))
+before <- tools::md5sum(list.files(data, full.names = TRUE))
+suppressMessages(main_doubleheaders(out, data))
+stopifnot(identical(sort(list.files(out)), c("doubleheaders.csv", "ncaa_scoreboard_2014.RDS")),
+          identical(readRDS(file.path(out, "ncaa_scoreboard_2014.RDS")), fixed),
+          nrow(fread(file.path(out, "doubleheaders.csv"))) == nrow(settled),
+          identical(before, tools::md5sum(list.files(data, full.names = TRUE))),
+          inherits(try(main_doubleheaders(data, data), silent = TRUE), "try-error"))
 
 cat("all checks passed\n")
