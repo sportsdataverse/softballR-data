@@ -27,8 +27,8 @@ play_runs <- function(pbp) {
     first <- top_bottom[1] == "top"
     a <- as.numeric(away_team_runs)
     h <- as.numeric(home_team_runs)
-    if (!counts_plays(a + h)) .(
-      teams = 2L, t1 = if (first) team[1] else opponent[1], t2 = if (first) opponent[1] else team[1], r1 = a[.N], r2 = h[.N])
+    runs <- if (counts_plays(a + h)) c(NA, NA_real_) else c(a[.N], h[.N])
+    .(teams = 2L, t1 = if (first) team[1] else opponent[1], t2 = if (first) opponent[1] else team[1], r1 = runs[1], r2 = runs[2])
   }, by = game_id]
 }
 
@@ -61,23 +61,29 @@ as_on_board <- function(team, away, home) {
 # team from the next game. The runs were always in the right columns, so the box
 # score, or else the play-by-play, shows who belongs where: both name both teams.
 repair_scoreboard <- function(board, box, pbp = NULL) {
-  runs <- box_runs(box)
-  if (!is.null(pbp)) runs <- unique(rbind(runs, play_runs(pbp), fill = TRUE), by = "game_id")
+  runs <- box_runs(box)[, bats_first := NA_character_]
+  if (!is.null(pbp)) {
+    plays <- play_runs(pbp)[, bats_first := t1]
+    runs <- unique(rbind(runs, plays), by = "game_id")[, bats_first := plays$t1[match(game_id, plays$game_id)]]
+  }
   old <- as.data.table(board)
   x <- copy(old)[, `:=`(away_team = decode(away_team), home_team = decode(home_team), game_id = as.character(game_id))]
   x <- runs[x, on = "game_id"]
-  x[, `:=`(t1 = as_on_board(t1, away_team, home_team), t2 = as_on_board(t2, away_team, home_team))]
+  x[, `:=`(t1 = as_on_board(t1, away_team, home_team), t2 = as_on_board(t2, away_team, home_team),
+           bats_first = as_on_board(bats_first, away_team, home_team))]
   x[, `:=`(ra = as.numeric(away_team_runs), rh = as.numeric(home_team_runs))]
 
   # A series header on the page put its own logos in front of the two teams'
   header <- stri_detect_fixed(x$away_team_logo, "<") %in% TRUE
   ok <- x[, (away_team == t1 & home_team == t2) | (away_team == t2 & home_team == t1)] %in% TRUE
-  # Which team has the away runs? Exact runs first, then the same winner.
+  # Which team has the away runs? Exact runs first, then the same winner, then the
+  # team that bats first: that is the away team in 99.9% of the games.
   agree <- function(a, b) a == b | is.na(a) | is.na(b)
   straight <- x[, agree(ra, r1) & agree(rh, r2)]
   crossed <- x[, agree(ra, r2) & agree(rh, r1)]
   exact <- fcase(straight & !crossed, 1L, crossed & !straight, 2L)
-  first <- x[, fcoalesce(exact, fcase((ra - rh) * (r1 - r2) > 0, 1L, (ra - rh) * (r1 - r2) < 0, 2L))]
+  first <- x[, fcoalesce(exact, fcase((ra - rh) * (r1 - r2) > 0, 1L, (ra - rh) * (r1 - r2) < 0, 2L),
+                         fcase(t1 == bats_first, 1L, t2 == bats_first, 2L))]
 
   bad <- !ok & !is.na(x$t1) & (header | x[, away_team == t1 | away_team == t2] %in% TRUE)
   fix <- which(bad & !is.na(first))
@@ -95,6 +101,13 @@ repair_scoreboard <- function(board, box, pbp = NULL) {
   x[fix, `:=`(away_team = away, home_team = home,
               away_team_id = known$id[match(away, known$name)], home_team_id = known$id[match(home, known$name)],
               away_team_logo = known$logo[match(away, known$name)], home_team_logo = known$logo[match(home, known$name)])]
+
+  # The old scraper read a fixed number of lines per game. A home team with runs but
+  # no id is the next game's: its logo was still in reach, its link was not. The box
+  # scores and play-by-play say so in every such game they have (206).
+  next_game <- setdiff(which(!is.na(x$home_team) & is.na(x$home_team_id) & !is.na(x$rh) & is.na(x$t1)), fix)
+  next_game <- next_game[x$home_team[next_game] %in% known$name]
+  x[next_game, `:=`(home_team = NA_character_, home_team_logo = NA_character_)]
 
   # An id or logo the old scraper missed, for a name that has one elsewhere
   no_id <- which((is.na(x$away_team_id) & x$away_team %in% known$name) | (is.na(x$home_team_id) & x$home_team %in% known$name))
@@ -120,17 +133,18 @@ repair_scoreboard <- function(board, box, pbp = NULL) {
 
   same <- function(a, b) (a == b | (is.na(a) & is.na(b))) %in% TRUE
   # Wrong or doubtful rows that no other file can settle
-  unknown <- is.na(x$home_team) | same(x$away_team, x$home_team)
-  next_game <- is.na(x$t1) & same(x$home_team, shift(x$away_team, -1L)) & !is.na(x$home_team)
+  unknown <- (is.na(x$home_team) | same(x$away_team, x$home_team)) & !seq_len(nrow(x)) %in% next_game
+  doubtful <- is.na(x$t1) & same(x$home_team, shift(x$away_team, -1L)) & !is.na(x$home_team)
 
   fault <- fcase(seq_len(nrow(x)) %in% fix, "scoreboard: team names",
+                 seq_len(nrow(x)) %in% next_game, "scoreboard: home team from the next game, blanked",
                  !same(old$away_team_id, new$away_team_id) | !same(old$home_team_id, new$home_team_id), "scoreboard: id missing",
                  !same(old$away_team, new$away_team) | !same(old$home_team, new$home_team), "scoreboard: &amp; or &#39; in a name",
                  !same(old$away_team_logo, new$away_team_logo) | !same(old$home_team_logo, new$home_team_logo), "scoreboard: page code in a logo")
   log <- rbind(data.table(game_id = x$game_id, fault = fault, rows = 1L)[!is.na(fault)],
                data.table(game_id = x$game_id, fault = "scoreboard: home runs missing", rows = 1L)[filled],
                data.table(game_id = x$game_id, fault = "scoreboard: home team unknown, left as is", rows = 0L)[unknown],
-               data.table(game_id = x$game_id, fault = "scoreboard: home team may be from the next game, left as is", rows = 0L)[next_game & !unknown])
+               data.table(game_id = x$game_id, fault = "scoreboard: home team may be from the next game, left as is", rows = 0L)[doubtful & !unknown])
   list(data = like(new, board), changes = log)
 }
 

@@ -40,7 +40,7 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   Use only the `sportsdataverse` path; the old `tmking2002` one redirects.
 - **Refresh:** the play-by-play script adds the games its published file lacks,
   from two weeks before that file's last game on. The scoreboard script reads
-  the whole season again and keeps the published file if it finds fewer games.
+  the whole season again and keeps published games that it no longer finds.
   The box score script pulls the published `.RDS` from GitHub and adds newer games.
 - Committing data to git is the intended SportsDataverse pattern — do not warn
   about repo size.
@@ -59,9 +59,10 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   some games the last score is below the scoreboard's. The files can't show
   where those runs belong; `changes.csv` from the repair lists the games.
 - A team from outside the NCAA has no id or logo on the scoreboard (`NA`).
-- Some scoreboard rows, most of them from 2018 and 2019 in D2 and D3, still have
-  no home team or the next game's, because no box score or play-by-play names
-  the teams. `changes.csv` lists them as "left as is".
+- Some scoreboard rows have no home team, most of them from 2018, 2019 and 2025
+  in D2 and D3: almost none of those games is in a box score or play-by-play
+  file. In such a row the away columns can hold the home team. `changes.csv`
+  lists these rows, and those whose home team may be the next game's.
 
 ## Tests
 

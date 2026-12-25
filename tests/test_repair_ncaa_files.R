@@ -75,10 +75,15 @@ stopifnot(
   # Warner at Lyndon: Lyndon moved up, and the box score spells it differently
   identical(last(one(row("6", "NVU-Lyndon", "44", 3, "Rice", "22", 9), box("6", "Warner", 3, "VTSU Lyndon", 9))),
             c("Warner", NA, "NVU-Lyndon", "44", "9")),
-  # plays whose score counts plays name nobody
+  # plays whose score counts plays: the team that bats first is away
   identical(last(one(row("2", "Yale", "11", 1, NA, NA, 8), NULL, data.frame(
-    team = "Yale", opponent = "Francis", away_team_runs = 1:24, home_team_runs = 0, top_bottom = "top", game_id = "2"))),
-    c("Yale", "11", NA, NA, "8")),
+    team = "Francis", opponent = "Yale", away_team_runs = 1:24, home_team_runs = 0, top_bottom = "top", game_id = "2"))),
+    c("Francis", NA, "Yale", "11", "8")),
+  # a tie in the box score: the plays say who bats first
+  identical(last(one(row("2", "Yale", "11", 8, NA, NA, 8), box("2", "Yale", 8, "Francis", 8), plays)), c("Francis", NA, "Yale", "11", "8")),
+  # a home team with runs but no id is the next game's; without runs it is right
+  identical(last(one(row("8", "Yale", "11", 2, "Rice", NA, 5), NULL)), c("Yale", "11", NA, NA, "5")),
+  identical(last(one(row("8", "Yale", "11", 2, "Rice", NA, NA), NULL)), c("Yale", "11", "Rice", "22", NA)),
   # rows nothing can settle are listed
   one(row("8", "Yale", "11", 2, NA, NA, 2), boxes[0, ])$changes[game_id == "8", fault] == "scoreboard: home team unknown, left as is")
 
