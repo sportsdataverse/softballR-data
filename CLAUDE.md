@@ -67,7 +67,8 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   file. In such a row the away columns can hold the home team. `changes.csv`
   lists these rows, and those whose home team may be the next game's.
 - About 410 doubleheaders of 2012 to 2018 are still stored as four rows on the
-  scoreboards. The files here can't settle them: 2012's box scores are
+  scoreboards, and about 35 of 2013 to 2018 with two rows disagree with a box
+  score; two rows of 2012 can't be checked. The files here can't settle them: 2012's box scores are
   incomplete, and in the others a box score is missing or in doubt.
 - The 2018 scoreboards look swapped, home for away, in all three divisions (the
   "home" team won 43 to 45% of the games). Each team still has its own runs.
