@@ -73,7 +73,8 @@ CLAUDE.md). Part of the SportsDataverse ecosystem.
   three rows, most of them two games and a repeat or a score that never happened;
   and about 35 two-row days that disagree with a box score. 2012 can't be checked.
 - The 2018 scoreboards look swapped, home for away, in all three divisions (the
-  "home" team won 43 to 45% of the games). Each team still has its own runs.
+  "home" team won 43 to 45% of the games). Each team still has its
+  own runs, except next to a moved name (see the rows without a home team).
 
 ## Tests
 
