@@ -91,6 +91,23 @@ Rscript tests/test_repair_ncaa_2018_sides.R
 Rscript tests/test_get_current_season_ncaa_pbp.R
 ```
 
+### Verify play coverage offline
+
+Run from the repository root with an unused output path.
+
+~~~sh
+Rscript audit_ncaa_pbp.R data/ncaa_scoreboard_2023.RDS data/d1_ncaa_pbp_2023.RDS findings.csv
+~~~
+
+The audit checks both directions of game coverage and compares final runs by team, including games where
+the scoreboard home team batted first. It also reports incomplete scores, conflicting team identities,
+duplicate play IDs and inning or score regressions. A matching score cannot establish every play is present.
+The output gives one primary finding per game. A partial scoreboard can also have zero plays.
+Exit codes are 0 for agreement, 1 for discrepancies and 2 for invalid inputs or output errors.
+
+The incremental script checks new pages before appending them. A rejected game remains eligible for a retry
+within the overlap window. Older gaps require separate review. The audit never downloads or edits a season.
+
 ## **Repository layout**
 
 <!-- BEGIN GENERATED: layout -->
