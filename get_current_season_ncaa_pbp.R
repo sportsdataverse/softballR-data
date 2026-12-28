@@ -3,6 +3,8 @@
 install.packages("remotes")
 remotes::install_github("sportsdataverse/softballR")
 
+source("audit_ncaa_pbp.R")
+
 cur_season <- 2025
 
 # Games the file lacks, from two weeks before its last game on. The overlap picks
@@ -10,7 +12,10 @@ cur_season <- 2025
 add_new_games <- function(pbp, scoreboard, read_game = softballR::ncaa_softball_pbp) {
 
   day <- function(x) as.Date(substr(x, 1, 10), "%m/%d/%Y")
-  new <- which(!scoreboard$game_id %in% pbp$game_id & day(scoreboard$game_date) > max(day(pbp$game_date)) - 14)
+  dates <- day(pbp$game_date)
+  if (!any(!is.na(dates))) stop("No valid date in the published season")
+  new <- which(!is.na(scoreboard$game_id) & !scoreboard$game_id %in% pbp$game_id &
+               day(scoreboard$game_date) > max(dates, na.rm = TRUE) - 14)
 
   games <- lapply(new, function(i) {
     id <- scoreboard$game_id[i]
@@ -29,4 +34,9 @@ boards <- paste0("data/ncaa_scoreboard_", c("", "D2_", "D3_"), cur_season, ".RDS
 # large scrape to plan on its own, not something a daily job should start.
 if (!all(file.exists(files))) stop("Not published yet: ", paste(files[!file.exists(files)], collapse = ", "))
 
-for (i in 1:3) saveRDS(add_new_games(readRDS(files[i]), readRDS(boards[i])), files[i])
+for (i in 1:3) {
+  board <- readRDS(boards[i])
+  existing <- readRDS(files[i])
+  updated <- add_new_games(existing, board, verified_reader(board))
+  if (nrow(updated) > nrow(existing)) saveRDS(updated, files[i])
+}
